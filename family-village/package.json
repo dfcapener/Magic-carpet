@@ -4,10 +4,15 @@
   "private": true,
   "type": "module",
   "description": "A family calendar that lives in a little pixel-art village",
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test test/unit.test.mjs",
     "test:ui": "node test/ui.mjs"
+  },
+  "dependencies": {
+    "ical.js": "^2.2.1"
   }
 }

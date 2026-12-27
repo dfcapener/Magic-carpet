@@ -1,7 +1,7 @@
 // Where the family's data comes from. At home it is the village server, with
 // live updates. In the shareable preview (<meta name="village" content="demo">)
 // it is sample data kept in this browser only.
-import { applyChange } from './model.js';
+import { applyChange, placeImported } from './model.js';
 import { addDays, weekStart } from './dates.js';
 
 export const newId = () => [...crypto.getRandomValues(new Uint8Array(9))].map((b) => b.toString(36).padStart(2, '0')).join('');
@@ -10,7 +10,12 @@ const DEMO = document.querySelector('meta[name="village"]')?.content === 'demo';
 
 export const store = { state: { members: [], events: [] }, demo: DEMO, online: false, loaded: false };
 let tell = () => {};
-const accept = (state) => { store.state = state; store.online = true; store.loaded = true; tell(); };
+const accept = (state) => {
+  // Entries from connected calendars join the family's own events.
+  const feeds = new Map((state.feeds || []).map((f) => [f.id, f]));
+  const extra = (state.imported || []).filter((r) => feeds.has(r.feed)).map((r) => placeImported(r, feeds.get(r.feed), state.members));
+  store.state = { ...state, feeds: state.feeds || [], events: [...state.events, ...extra] };
+  store.online = true; store.loaded = true; tell(); };
 
 export function start(onChange, today) {
   tell = onChange;

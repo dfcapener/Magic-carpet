@@ -9,7 +9,11 @@ import { createVillage } from '../server.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const file = join(await mkdtemp(join(tmpdir(), 'village-')), 'v.json');
-let v = await createVillage({ port: 0, file });
+// Stands in for iCloud: one event on the test's pretend day.
+const stamp = '20260612T';
+const ics = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Moss dentist\r\nLOCATION:High Street\r\nDTSTART:${stamp}100000\r\nDTEND:${stamp}103000\r\nEND:VEVENT\r\nEND:VCALENDAR`;
+const getFeed = async (u) => { if (!u.includes('good')) throw new Error('That calendar is not shared any more'); return ics; };
+let v = await createVillage({ port: 0, file, getFeed, now: () => Date.UTC(2026, 5, 10) });
 const port = v.port, url = `http://localhost:${port}/?at=2026-06-10T16:35`;
 const browser = await chromium.launch();
 const errors = [];
@@ -62,6 +66,21 @@ try {
   await tablet.click('#panel .seg >> text=Month');
   assert.equal(await tablet.locator('.month .dots canvas').count(), 3);
 
+  // Connect a calendar: a dead link is reported, a good one lands on both screens.
+  await tablet.click('#panel .x');
+  await tablet.click('#open-family');
+  await tablet.click('text=Connect calendar');
+  await tablet.fill('#feed-url', 'webcal://p1.example.com/dead');
+  await tablet.click('#form .end .go');
+  await tablet.getByText('not shared any more').waitFor();
+  await tablet.fill('#feed-url', 'webcal://p1.example.com/good');
+  if (process.argv[2]) await tablet.screenshot({ path: process.argv[2] });
+  await tablet.click('#form .end .go');
+  await tablet.click('.week .ev:has-text("Moss dentist")');
+  await tablet.getByText('This comes from Apple Calendar').waitFor();
+  await tablet.click('#form .end .go');
+  await phone.waitForFunction(() => window.__village.store.state.events.some((e) => e.title === 'Moss dentist' && e.kind === 'health'));
+
   // Server goes away: say so, keep the calendar, then recover.
   await v.close();
   await tablet.locator('#offline').waitFor({ state: 'attached' });
@@ -72,10 +91,10 @@ try {
   await phone.click('#form .pick button:has-text("Moss")');
   await phone.click('#form .end .go');
   await phone.getByText("Can't reach the village server, so").waitFor();
-  v = await createVillage({ port, file });
+  v = await createVillage({ port, file, getFeed, now: () => Date.UTC(2026, 5, 10) });
   await tablet.waitForFunction(() => document.querySelector('#offline').hidden, null, { timeout: 15000 });
   await phone.click('#form .end .go');
-  await tablet.waitForFunction(() => window.__village.store.state.events.length === 2);
+  await tablet.waitForFunction(() => window.__village.store.state.events.length === 3);
 
   // Nothing should spill sideways on any screen.
   for (const p of [tablet, phone]) assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

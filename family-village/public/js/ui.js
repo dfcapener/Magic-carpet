@@ -1,6 +1,6 @@
 // Calendar panels and forms.
 import * as D from './dates.js';
-import { KINDS, HAIR, EXTRAS } from './model.js';
+import { KINDS, HAIR, EXTRAS, guessKind } from './model.js';
 import { portrait, person, iconImg, make, mix, rgb, W, H } from './people.js';
 import { store, send, newId } from './store.js';
 
@@ -99,6 +99,7 @@ function render(fresh) {
     el('div.seg', {}, el('button.btn', { type: 'button', 'aria-label': 'Previous ' + mode, onclick: () => step(-1) }, '<'), el('button.btn', { type: 'button', onclick: () => go({ date: t }) }, 'Today'), el('button.btn', { type: 'button', 'aria-label': 'Next ' + mode, onclick: () => step(1) }, '>')),
     el('div.seg', {}, ['day', 'week', 'month'].map((v) => el('button.btn', { type: 'button', 'aria-pressed': String(v === mode), onclick: () => go({ mode: v }) }, v[0].toUpperCase() + v.slice(1)))),
     m && el('button.btn', { type: 'button', onclick: () => personForm(m) }, 'Change look'),
+    !m && !store.demo && el('button.btn', { type: 'button', onclick: () => feedForm(store.state.feeds[0]) }, store.state.feeds.some((f) => f.error) ? 'Calendars (!)' : store.state.feeds.length ? 'Calendars' : 'Connect calendar'),
     el('button.btn.go', { type: 'button', onclick: () => eventForm(null, { date: mode === 'month' ? (date.slice(0, 7) === t.slice(0, 7) ? t : date.slice(0, 8) + '01') : mode === 'week' && D.weekStart(date) === D.weekStart(t) ? t : date }) }, 'Add'));
 
   let body;
@@ -138,9 +139,9 @@ function picker(options, isOn, onPick, cls = '') {
 const field = (label, input) => el('label.f', {}, el('span', {}, label), input);
 const group = (label, ...kids) => el('fieldset', {}, el('legend', {}, label), ...kids);
 
-function showForm(id, heading, body, { onSave, extra = [] }) {
+function showForm(id, heading, body, { onSave, extra = [], saveLabel = 'Save' }) {
   const dlg = $('form'), err = el('p.err', { role: 'alert', hidden: true });
-  const save = el('button.btn.go', { type: 'submit' }, 'Save');
+  const save = el('button.btn.go', { type: 'submit' }, saveLabel);
   const attempt = async (job) => {
     err.hidden = true;
     form.querySelectorAll('.end button').forEach((b) => { b.disabled = true; });
@@ -167,17 +168,8 @@ function confirmButton(label, sure, run) {
 }
 
 // ---- Event form -----------------------------------------------------------
-// Guess the icon from the name, until someone picks one themselves.
-const GUESS = [
-  ['birthday', /birthday|bday/i], ['swim', /swim|pool/i], ['club', /music|piano|guitar|violin|recorder|choir|band|drum|dance|ballet|scout|cub|brownie|rainbow|beaver|club|drama|lego/i],
-  ['sport', /football|soccer|rugby|cricket|tennis|gym|run|sport|match|netball|hockey|judo|karate|yoga|golf|cycl|training/i],
-  ['health', /doctor|dentist|gp\b|hospital|optician|vaccin|jab|check.?up|vet\b|haircut/i], ['party', /party|wedding|playdate|play ?date|disco|sleepover/i],
-  ['trip', /holiday|trip|flight|train|airport|camping|beach|seaside|away|visit/i], ['food', /dinner|lunch|tea\b|breakfast|roast|pizza|bbq|meal|restaurant|cook/i],
-  ['home', /bins?\b|clean|boiler|plumber|delivery|garden|laundry|hoover|shopping|chore/i], ['school', /school|nursery|homework|inset|parents.? evening|assembly|class|exam|pe kit/i], ['work', /work|office|meeting|shift|call\b/i],
-];
-export const guessKind = (title) => GUESS.find(([, re]) => re.test(title))?.[0] || 'other';
-
 export function eventForm(ev, occ = {}) {
+  if (ev?.from) return importedCard(ev, occ);
   const everyone = store.state.members;
   if (!everyone.length) return personForm(null);
   const e = ev ? { ...ev } : {
@@ -237,6 +229,38 @@ export function eventForm(ev, occ = {}) {
     onSave: () => send({ type: 'saveEvent', item: { ...e, title: title.value, members: [...chosen], date: date.value, endDate: endDate.value || null, start: allDay.checked ? null : start.value || null, end: allDay.checked ? null : end.value || null, repeat: repeat.value, until: until.value || null, notes: notes.value } }),
   });
   if (!ev) title.focus();
+}
+
+/** Events from a connected calendar can be read here, but only changed there. */
+function importedCard(ev, occ) {
+  const names = ev.members.map(byId).filter(Boolean).map((m) => m.name).join(', ');
+  const day = `${D.dayName(ev.date)} ${D.dayNum(ev.date)} ${D.monthName(ev.date)}`;
+  const last = ev.endDate ? ` to ${D.dayName(ev.endDate)} ${D.dayNum(ev.endDate)} ${D.monthName(ev.endDate)}` : '';
+  const time = ev.start ? `, ${D.nice(ev.start)}${ev.end ? ' to ' + D.nice(ev.end) : ''}` : ', all day';
+  showForm('event', ev.title, [el('p', {}, day + last + time), el('p', {}, names), ev.notes && el('p.hint', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, ev.notes),
+    el('p.hint', {}, `This comes from ${ev.from}. Change it there and it updates here.`)].filter(Boolean), { saveLabel: 'OK', onSave: async () => {} });
+}
+
+// ---- Connected calendars --------------------------------------------------
+export function feedForm(feed) {
+  const { feeds, members } = store.state, f = feed || { id: newId(), name: feeds.length ? '' : 'Apple Calendar', members: [] };
+  const chosen = new Set(f.members);
+  const name = el('input', { id: 'feed-name', value: f.name, maxLength: 40, autocomplete: 'off' });
+  const url = el('input', { id: 'feed-url', type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, placeholder: feed ? 'Saved. Paste a new link to replace it' : 'webcal://…' });
+  const tabs = feeds.length && picker([...feeds.map((x) => ({ value: x.id, label: x.name })), { value: '', label: '+ Another' }], (v) => v === (feed ? f.id : ''), (v) => feedForm(feeds.find((x) => x.id === v)));
+  const who = picker(members.map((m) => ({ value: m.id, label: m.name })), (v) => chosen.has(v), (v) => { if (!chosen.delete(v)) chosen.add(v); });
+  const seen = feed?.checked && new Date(feed.checked);
+  showForm('feed', 'Connected calendars', [tabs,
+    feed && el('p' + (feed.error ? '.err' : '.hint'), {}, feed.error ? `${feed.error}. Showing the last copy.` : `Working. Last checked at ${seen ? D.nice(D.localTime(seen)) : 'start-up'}.`),
+    !feed && el('ol', { style: 'margin:0;padding-left:24px' }, ['On your iPhone, open Calendar and tap Calendars.', 'Tap the (i) next to the family calendar.', 'Turn on Public Calendar, tap Share Link, then Copy.', 'Paste it below.'].map((t) => el('li', {}, t))),
+    !feed && el('p.hint', {}, "Only the calendar's owner can turn this on. Anyone who has the link can read that calendar, so don't pass it around."),
+    field('Name', name), field('Link', url),
+    group('Who is it for, when the title names nobody?', who), el('p.hint', {}, "Something called \"Sam's swimming\" goes to Sam. Pick nobody here to mean everyone."),
+  ].filter(Boolean), {
+    saveLabel: feed ? 'Save' : 'Connect',
+    extra: feed ? [{ label: 'Disconnect', sure: 'Remove its events?', run: () => send({ type: 'deleteFeed', id: f.id }) }] : [],
+    onSave: () => send({ type: 'saveFeed', item: { id: f.id, name: name.value, url: url.value, members: [...chosen] } }),
+  });
 }
 
 // ---- Character maker ------------------------------------------------------
