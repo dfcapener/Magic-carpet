@@ -79,6 +79,8 @@ function placeTags() {
   const s = world.scale, list = world.people.map((p) => ({ p, t: tags.get(p.member.id) })).filter((o) => o.t).sort((a, b) => a.p.y - b.p.y);
   const done = [];
   for (const { p, t } of list) {
+    t.style.display = world.inside(p) ? 'none' : '';
+    if (world.inside(p)) continue;
     if (!t.w) { t.w = t.firstChild.offsetWidth; }
     const w = Math.max(56, t.w), body = (30 - headroom(p.member)) * s;
     const x = Math.max(2, Math.min(innerWidth - w - 2, p.x * s - w / 2));

@@ -176,8 +176,9 @@ function windowAt(r, x, y, lit, w = 12, h = 11) {
   r(x + w / 2 - 0.5 | 0, y, 1, h, '#fff3d6'); r(x, y + (h >> 1), w, 1, '#fff3d6');
   r(x - 2, y + h + 1, w + 4, 2, K); r(x - 1, y + h + 1, w + 2, 1, '#b5713d');
 }
-/** The family home: two matching brick gables with a glazed porch between. */
-export function house(lit, snow) {
+/** The family home: two matching brick gables with a glazed porch between.
+ *  Lights go off as people turn in: kids upstairs left, grown-ups upstairs right, then downstairs. */
+export function house(lit, snow, kidsIn = false, adultsIn = false) {
   const W = 137, MID = 68, BASE = 84, [c, r] = brush(W, 88);
   const BRICK = ['#a3533e', '#884435', '#b46049'], RED = ['#86523f', '#6e4132', '#9a6650'];
   const brick = (i, j) => {
@@ -210,18 +211,20 @@ export function house(lit, snow) {
   gable(4, 46); gable(W - 47, W - 5);
 
   // White casement windows, all with tall narrow panes
-  const win = (mid, y, panes, pw, h) => {
+  const win = (mid, y, panes, pw, h, off) => {
+    const on = lit && !off;
     const w = panes * (pw + 1) + 1, x = mid - (w >> 1);
     r(x - 1, y - 1, w + 2, h + 2, K); r(x, y, w, h, '#ffffff');
     for (let n = 0; n < panes; n++) {
       const i = x + 1 + n * (pw + 1);
-      r(i, y + 1, pw, h - 2, lit ? '#ffd261' : '#7fa9c4');
-      if (lit) r(i, y + 1, pw, Math.floor(h / 3), '#ffe9a0'); else { r(i, y + 1, pw, 2, '#5f86a3'); r(i + 1, y + 4, 1, h - 7, '#c3e2f0'); }
+      r(i, y + 1, pw, h - 2, on ? '#ffd261' : '#7fa9c4');
+      if (on) r(i, y + 1, pw, Math.floor(h / 3), '#ffe9a0'); else { r(i, y + 1, pw, 2, '#5f86a3'); r(i + 1, y + 4, 1, h - 7, '#c3e2f0'); }
     }
     r(x - 2, y + h, w + 4, 2, K); r(x - 1, y + h, w + 2, 1, '#f4f1ea');
   };
-  for (const m of [25, W - 26]) { win(m, 33, 4, 5, 13); win(m, 57, 4, 6, 16); }
-  win(MID, 36, 3, 5, 10);
+  win(25, 33, 4, 5, 13, kidsIn); win(W - 26, 33, 4, 5, 13, adultsIn);
+  for (const m of [25, W - 26]) win(m, 57, 4, 6, 16, adultsIn);
+  win(MID, 36, 3, 5, 10, adultsIn);
   for (const x of [48, W - 49]) { r(x - 1, 33, 3, 51, '#241a2c'); r(x, 33, 1, 51, '#4b4358'); }
 
   // Porch: tiled lean-to over a white glazed front, door in the middle

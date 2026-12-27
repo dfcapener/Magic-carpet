@@ -1,5 +1,5 @@
 // The living village: lays out the map, moves everyone about, and draws it.
-import { person, icon, make, mix, headroom, W as PW, H as PH } from './people.js';
+import { person, icon, make, headroom, W as PW, H as PH } from './people.js';
 import * as Art from './scenery.js';
 
 const CELL = 8;
@@ -124,7 +124,9 @@ export class World {
   paint() {
     const name = Art.seasonOf(this.now.getMonth());
     const lit = darkness(this.now) > 0.3;
-    if (name === this.season && lit === this.lit) return;
+    const kidsIn = this.allIn('kid'), adultsIn = this.allIn('grownup'), rooms = `${kidsIn} ${adultsIn}`;
+    if (name === this.season && lit === this.lit && rooms === this.rooms) return;
+    this.rooms = rooms;
     if (name !== this.season) {
       this.ground = Art.drawGround(this.w, this.h, this.L, name);
       this.treeArt = {};
@@ -132,7 +134,7 @@ export class World {
     }
     const snow = name === 'winter';
     this.season = name; this.lit = lit;
-    this.art = { house: Art.house(lit, snow), school: Art.school(lit, snow), board: Art.board(snow), pampas: Art.pampas(snow), bush: Art.bush(snow), palm: Art.palm(snow), shrubs: this.L.shrubs.map((_, i) => Art.shrub(name, i + 2)), bus: Art.busStop(snow), table: Art.table(snow), goal: Art.goal(), lamp: Art.lamp(lit) };
+    this.art = { house: Art.house(lit, snow, kidsIn, adultsIn), school: Art.school(lit, snow), board: Art.board(snow), pampas: Art.pampas(snow), bush: Art.bush(snow), palm: Art.palm(snow), shrubs: this.L.shrubs.map((_, i) => Art.shrub(name, i + 2)), bus: Art.busStop(snow), table: Art.table(snow), goal: Art.goal(), lamp: Art.lamp(lit) };
   }
 
   /** plans: [{ member, kind, soon, hat, asleep }] in family order. `soon` = not started yet. */
@@ -167,17 +169,15 @@ export class World {
       case 'club': return { x: L.fire.x + [-24, 24, 0][i % 3], y: L.fire.y + [8, 8, 24][i % 3] + Math.floor(i / 3) * 10, face: 'down' };
       case 'home': return { x: L.garden.x + (i % 2 ? 31 : -4 - i * 4), y: L.garden.y + (i % 2 ? 2 + i * 3 : -18), face: i % 2 ? 'right' : 'down', flip: true };
       case 'other': return { ...row(L.board, 12), face: 'up' };
-      case 'sleep': {
-        // People in a ring round the fire; dogs take the warm spot behind it.
-        const dog = p.member.size === 'dog', kin = this.people.filter((q) => (q.member.size === 'dog') === dog);
-        const at = Math.max(0, kin.indexOf(p));
-        if (dog) return { x: L.fire.x + 1 + at * 22, y: L.fire.y - 30, face: 'right' };
-        const a = Math.PI * (1.12 - (at / Math.max(1, kin.length)) * 1.3);
-        return { x: L.fire.x + Math.cos(a) * 36, y: L.fire.y + 14 + Math.sin(a) * 16, face: 'down' };
-      }
+      case 'sleep': return { x: L.house.x, y: L.house.y + 7, face: 'up' }; // the front door
       default: return null;
     }
   }
+
+  /** Gone in to bed. Tapping their card brings them to the door for a moment. */
+  inside(p) { return p.spot === 'sleep' && p.arrived && !p.path.length && p.hop <= 0; }
+  /** Is every kid (or every grown-up) in bed? */
+  allIn(size) { const q = this.people.filter((p) => p.member.size === size); return q.length > 0 && q.every((p) => p.spot === 'sleep' && p.arrived); }
 
   free(x, y) {
     let ci = clamp(Math.floor(x / CELL), 0, this.gw - 1), cj = clamp(Math.floor(y / CELL), 0, this.gh - 1);
@@ -244,7 +244,7 @@ export class World {
       p.arrived = false;
       if (Math.random() < 0.3) { p.dir = Math.random() < 0.6 ? 'down' : 'right'; p.flip = Math.random() < 0.5; continue; }
       // Dogs would rather be wherever somebody else is.
-      const walkers = this.people.filter((q) => q.member.size !== 'dog' && (p.spot !== 'walk' || q.spot === 'walk'));
+      const walkers = this.people.filter((q) => q.member.size !== 'dog' && !this.inside(q) && (p.spot !== 'walk' || q.spot === 'walk'));
       const pal = p.member.size === 'dog' && (p.spot === 'walk' || Math.random() < 0.65) && walkers[Math.floor(Math.random() * walkers.length)];
       if (pal) { p.wait = p.spot === 'walk' ? 0.4 : 1 + Math.random() * 4; p.path = this.route(p, { x: pal.x + (Math.random() < 0.5 ? -15 : 15), y: pal.y + 2 }); continue; }
       const L = this.L, near = [L.board, L.fire, L.house, L.school, L.pitch, L.table, L.garden, L.pond][Math.floor(Math.random() * 8)];
@@ -317,7 +317,7 @@ export class World {
       put(Art.duck(Math.sin(a) > 0), L.pond.x + Math.cos(a) * L.pond.rx * 0.5, L.pond.y + Math.sin(a) * L.pond.ry * 0.45 + 3);
     }
     list.push({ base: L.fire.y, go: () => this.fire() });
-    for (const p of this.people) list.push({ base: p.wade ? p.y - 4 : p.y, go: () => this.drawPerson(p) });
+    for (const p of this.people) if (!this.inside(p)) list.push({ base: p.wade ? p.y - 4 : p.y, go: () => this.drawPerson(p) });
     list.sort((a, b) => a.base - b.base);
     for (const o of list) o.go();
 
@@ -364,20 +364,6 @@ export class World {
 
   drawPerson(p) {
     const { ctx: x, t } = this, m = p.member, px = Math.round(p.x), py = Math.round(p.y);
-    if (p.spot === 'sleep' && p.arrived && !p.path.length && p.hop <= 0) {
-      if (m.size === 'dog') {
-        this.shadow(px, py, 8);
-        x.drawImage(person(m, 'right', 'sleep', p.hat), px - PW / 2, py - PH + (Math.sin(t * 1.5 + p.seed) > 0 ? 0 : 1));
-        return;
-      }
-      const img = person(m, 'down', 'blink'), top = m.size === 'kid' ? 8 : 4, len = m.size === 'kid' ? 12 : 16;
-      const r = (i, j, w, h, c) => { x.fillStyle = c; x.fillRect(px + i, py + j, w, h); };
-      r(-9, -26, 18, 11, '#3a2233'); r(-8, -25, 16, 9, '#fff8e7');
-      x.drawImage(img, 0, top - 1, PW, 14, px - PW / 2, py - 28, PW, 14);
-      const breathe = Math.sin(t * 1.5 + p.seed) > 0 ? 1 : 0;
-      r(-8, -16 - breathe, 16, len + breathe, '#3a2233'); r(-7, -15 - breathe, 14, len - 2 + breathe, m.shirt); r(-7, -15 - breathe, 14, 3, mix(m.shirt, '#ffffff', 0.55)); r(5, -12, 2, len - 5, mix(m.shirt, '#2a1840', 0.25));
-      return;
-    }
     const walking = p.path.length > 0;
     let pose = 'stand', lift = 0;
     if (p.hop > 0) { pose = 'cheer'; lift = Math.abs(Math.sin(p.hop * 7)) * 6; } else if (walking) pose = ['walk1', 'stand', 'walk2', 'stand'][Math.floor(p.step) % 4];
@@ -405,9 +391,12 @@ export class World {
   bubble(p, cx) {
     const { ctx: x, t } = this, px = Math.round(cx);
     const top = Math.round(p.y) - (31 - headroom(p.member)) - (p.wade ? -10 : 0) - (p.hat ? 5 : 0);
-    if (p.spot === 'sleep' && p.arrived) {
+    if (this.inside(p)) {
+      // Snores drift out of their window: kids left, grown-ups right, dogs by the porch.
+      const { house: H } = this.L, size = p.member.size;
+      const wx = H.x + (size === 'kid' ? -43 : size === 'dog' ? 4 : 43) + (p.i % 3) * 9 - 9, wy = H.y - (size === 'dog' ? 26 : 50);
       for (let i = 0; i < 2; i++) {
-        const a = (t * 0.45 + i * 0.5 + p.seed) % 1, zx = px + 7 + Math.round(a * 7), zy = Math.round(p.y - 26 - a * 14);
+        const a = (t * 0.45 + i * 0.5 + p.seed) % 1, zx = Math.round(wx + a * 7), zy = Math.round(wy - a * 14);
         x.globalAlpha = 1 - a; x.fillStyle = '#fff';
         x.fillRect(zx, zy, 4, 1); x.fillRect(zx + 2, zy + 1, 1, 1); x.fillRect(zx + 1, zy + 2, 1, 1); x.fillRect(zx, zy + 3, 4, 1);
         x.globalAlpha = 1;
@@ -432,7 +421,7 @@ export class World {
     // Dusk leans purple, midnight leans blue.
     n.fillStyle = `rgba(${Math.round(66 - 48 * d)},${Math.round(34 - 8 * d)},${Math.round(92 - 8 * d)},${0.62 * d})`;
     n.fillRect(0, 0, this.w, this.h);
-    const lights = [[L.fire.x, L.fire.y - 5, 62 + Math.sin(this.t * 9) * 1.5, 0.95], [L.house.x - 43, L.house.y - 30, 44, 0.75], [L.house.x, L.house.y - 18, 34, 0.8], [L.house.x + 43, L.house.y - 30, 44, 0.75], [L.school.x - 26, L.school.y - 22, 28, 0.6], [L.school.x + 26, L.school.y - 22, 28, 0.6], ...this.lamps.map((l) => [l.x, l.y - 24, 36, 0.8])];
+    const lights = [[L.fire.x, L.fire.y - 5, 62 + Math.sin(this.t * 9) * 1.5, 0.95], ...(this.allIn('grownup') ? [] : [[L.house.x - 43, L.house.y - 30, 44, 0.75], [L.house.x + 43, L.house.y - 30, 44, 0.75]]), [L.house.x, L.house.y - 18, 34, 0.8], [L.school.x - 26, L.school.y - 22, 28, 0.6], [L.school.x + 26, L.school.y - 22, 28, 0.6], ...this.lamps.map((l) => [l.x, l.y - 24, 36, 0.8])];
     if (this.car.dir) lights.push([this.car.x + this.car.dir * 34, L.B - 9, 24, 0.7]);
     const soft = this.season === 'winter' ? 0.72 : 1; // snow glares otherwise
     if (this.lit) for (const [mode, target, col, k] of [['destination-out', n, '0,0,0', soft], ['lighter', x, '255,150,50', 0.2 * d]]) {

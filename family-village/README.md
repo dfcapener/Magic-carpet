@@ -7,7 +7,7 @@ their calendar.
 The village follows the calendar. People set off 20 minutes early and go to the
 right place: school, the football pitch, the pond, the picnic table, the bus
 stop for work and trips. Birthdays bring a party hat. It gets dark when it does
-outside, the seasons change, and everyone sleeps by the campfire at night.
+outside, the seasons change, and everyone goes indoors to bed at night.
 
 ## Run it
 
