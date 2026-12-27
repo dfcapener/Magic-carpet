@@ -27,6 +27,43 @@ const segDist = (px, py, a, b) => {
 /** Signed-ish distance to the pond edge: below 1 is water. */
 export const pondAt = (L, x, y) => Math.hypot((x - L.pond.x) / L.pond.rx, (y - L.pond.y) / L.pond.ry) + (noise(x / 14, y / 14) - 0.5) * 0.28;
 
+/** What the ground is made of, where it isn't grass, path or water. */
+export function surfaceAt(L, x, y) {
+  const { B, house: H } = L;
+  if (y >= B - 24) return 'road';
+  if (y >= B - 34) return 'pavement';
+  if (y >= H.y - 6 && x >= H.x + 13 && x < H.x + 55) return 'drive';
+  if (y >= H.y - 6 && Math.abs(x - H.x) < 8) return 'slabs';
+  if (y >= H.y - 98 && y < H.y - 40 && Math.abs(x - H.x) < 64) return 'patio';
+  if (y > L.hedge.from && y < L.hedge.to && L.hedge.x.some((h) => Math.abs(x - h) < 6)) return 'hedge';
+  return null;
+}
+function surface(L, kind, i, j, d, winter, S) {
+  const { B, house: H } = L;
+  if (kind === 'road') {
+    if (j < B - 22) return j === B - 24 ? '#d5d0d6' : '#8f8b98'; // kerb
+    if (j >= B - 9 && j < B - 7 && i % 26 < 14) return '#e9e6dc';
+    return d > 0.9 ? '#77758a' : d < 0.1 ? '#5c5a6c' : '#686678';
+  }
+  if (kind === 'pavement') return j === B - 34 || i % 14 === 0 || j === B - 29 ? '#a39da6' : winter && d > 0.6 ? '#e6edf5' : d > 0.85 ? '#cbc5c9' : '#bdb7bd';
+  if (kind === 'drive') {
+    const x = i - H.x - 13;
+    if (x === 0 || x === 41) return '#8d8580';
+    if (x > 16 && x < 25) return S.grass[d > 0.5 ? 1 : 3]; // grass strip between the wheel tracks
+    return d > 0.88 ? '#aaa29b' : j % 13 === 0 ? '#aaa29b' : '#c4bbb1';
+  }
+  if (kind === 'slabs' || kind === 'patio') {
+    const row = Math.floor(j / 6);
+    if (j % 6 === 0 || (i + (row % 2) * 5) % 10 === 0) return '#a8977f';
+    return hash(Math.floor((i + (row % 2) * 5) / 10), row) > 0.6 ? '#d8c8ab' : '#cbb999';
+  }
+  // Hedge: a dark side, a bright top, leaves throughout
+  const o = i - L.hedge.x.find((h) => Math.abs(i - h) < 6);
+  if (Math.abs(o) >= 5) return '#1f3528';
+  const leaf = winter ? ['#3f6b58', '#527f69', '#f1f7fd', '#2c4d40'] : ['#3f7d3c', '#559648', '#7cb657', '#2b5a30'];
+  return leaf[o > 2 ? 3 : d > 0.75 ? 2 : d > 0.4 ? 1 : 0];
+}
+
 export function drawGround(w, h, L, seasonName) {
   const S = SEASONS[seasonName], winter = seasonName === 'winter';
   const c = make(w, h), x = c.getContext('2d'), rand = rng(7);
@@ -43,9 +80,11 @@ export function drawGround(w, h, L, seasonName) {
     if (pd < 6) col = pd > 4.8 ? path[2] : d > 0.93 ? path[2] : d > 0.8 ? path[1] : path[0];
     const p = pondAt(L, i, j);
     if (p < 1.16) col = p < 1 ? (p > 0.94 ? water[2] : noise(i / 9, j / 4) > 0.62 ? water[1] : water[0]) : p < 1.04 ? '#8a6b43' : winter ? '#e9ddc8' : '#ecd9a0';
+    const hard = surfaceAt(L, i, j);
+    if (hard) col = surface(L, hard, i, j, d, winter, S);
     px(i, j, col);
   }
-  const plain = (i, j, m = 10) => pondAt(L, i, j) > 1.25 && L.paths.every(([a, b]) => segDist(i, j, a, b) > m)
+  const plain = (i, j, m = 10) => !surfaceAt(L, i, j) && !surfaceAt(L, i + 3, j + 3) && !surfaceAt(L, i - 3, j) && pondAt(L, i, j) > 1.25 && L.paths.every(([a, b]) => segDist(i, j, a, b) > m)
     && Math.hypot(i - L.fire.x, j - L.fire.y) > 26 && !(Math.abs(i - L.garden.x) < 28 && Math.abs(j - L.garden.y) < 18);
   // Football pitch lines
   const P = L.pitch, line = winter ? '#b9cbdf' : 'rgba(255,255,255,.65)';
@@ -137,79 +176,64 @@ function windowAt(r, x, y, lit, w = 12, h = 11) {
   r(x + w / 2 - 0.5 | 0, y, 1, h, '#fff3d6'); r(x, y + (h >> 1), w, 1, '#fff3d6');
   r(x - 2, y + h + 1, w + 4, 2, K); r(x - 1, y + h + 1, w + 2, 1, '#b5713d');
 }
-/** The family home: two brick gables with a set-back middle and a glazed porch. */
+/** The family home: two matching brick gables with a glazed porch between. */
 export function house(lit, snow) {
-  const W = 136, BASE = 100, [c, r] = brush(W, 104);
-  const brick = (i, j, [base, joint, hi]) => {
-    const row = Math.floor(j / 3);
-    if (j % 3 === 2 || (i + (row % 2) * 3) % 6 === 0) return joint;
-    return hash(Math.floor((i + (row % 2) * 3) / 6), row) > 0.72 ? hi : base;
+  const W = 137, MID = 68, BASE = 84, [c, r] = brush(W, 88);
+  const BRICK = ['#a3533e', '#884435', '#b46049'], RED = ['#86523f', '#6e4132', '#9a6650'];
+  const brick = (i, j) => {
+    const row = Math.floor(j / 3), k = Math.abs(i - MID) + (row % 2) * 3;
+    return j % 3 === 2 || k % 6 === 0 ? BRICK[1] : hash(Math.floor(k / 6) * (i < MID ? 7 : 3), row) > 0.74 ? BRICK[2] : BRICK[0];
   };
-  const OLD = ['#96503f', '#7d4236', '#a55c48'], NEW = ['#a9563f', '#8f4735', '#b96449'];
-  const tile = (i, j, cols) => (j % 4 === 3 || (i + (Math.floor(j / 4) % 2) * 2) % 5 === 0 ? cols[1] : hash(i >> 2, j >> 2) > 0.7 ? cols[2] : cols[0]);
-  const MOSS = ['#7d6a4c', '#655339', '#8b8350'], RED = ['#8d5646', '#744436', '#a06854'];
+  const tile = (i, j) => (j % 4 === 3 || (i + (Math.floor(j / 4) % 2) * 2) % 5 === 0 ? RED[1] : hash(i >> 2, j >> 2) > 0.7 ? RED[2] : RED[0]);
 
-  // Middle roof, sloping down to the front: old tiles meeting the newer red ones
-  for (let j = 14; j < 35; j++) for (let i = 20; i < 98; i++) {
-    const edge = 22 + (34 - j) * 0.9;
-    if (i < edge) continue;
-    r(i, j, 1, 1, j === 14 ? K : snow && j < 24 + noise(i / 6, 9) * 9 ? (j < 17 ? '#ffffff' : '#edf4fc') : tile(i, j, i - j * 0.6 > 46 ? RED : MOSS));
-  }
-  // Middle wall, in shade as it sits further back
-  for (let j = 36; j < BASE; j++) for (let i = 38; i < 68; i++) r(i, j, 1, 1, mix(brick(i, j, OLD), '#2a1840', j < 41 ? 0.42 : 0.14));
-  r(36, 34, 32, 1, K); r(36, 35, 32, 2, '#efe9df'); r(36, 37, 32, 1, K);
+  // Main roof and the set-back wall between the gables
+  for (let j = 10; j < 30; j++) for (let i = 26; i < W - 26; i++) r(i, j, 1, 1, j === 10 ? K : snow && j < 18 + noise(i / 6, 9) * 9 ? (j < 13 ? '#ffffff' : '#edf4fc') : tile(i, j));
+  for (let j = 32; j < BASE; j++) for (let i = 46; i < W - 46; i++) r(i, j, 1, 1, mix(brick(i, j), '#2a1840', j < 36 ? 0.4 : 0.13));
+  r(44, 29, W - 88, 1, K); r(44, 30, W - 88, 2, '#efe9df'); r(44, 32, W - 88, 1, K);
 
-  const gable = (x0, x1, top, eave, cols, trim) => {
-    const mid = (x0 + x1) / 2, slope = (mid - x0 + 3) / (eave - top);
+  const gable = (x0, x1) => {
+    const mid = (x0 + x1) / 2, top = 4, eave = 28, slope = (mid - x0 + 3) / (eave - top);
     for (let j = top; j < BASE; j++) {
       const half = j < eave ? (j - top) * slope : mid - x0;
-      const a = Math.ceil(mid - half), z = Math.floor(mid + half);
       if (j >= eave) { r(x0 - 1, j, 1, 1, K); r(x1 + 1, j, 1, 1, K); }
-      for (let i = a; i <= z; i++) if (i >= x0 && i <= x1) r(i, j, 1, 1, i > x1 - 2 && j > eave ? cols[1] : brick(i, j, cols));
+      for (let i = Math.max(x0, Math.ceil(mid - half)); i <= Math.min(x1, Math.floor(mid + half)); i++) r(i, j, 1, 1, brick(i, j));
     }
     // Roof edge: tile, then a pale verge against the brick
     for (let j = top - 3; j < eave + 1; j++) for (const d of [-1, 1]) {
-      const x = Math.round(mid + d * (j - top + 3) * slope);
+      const x = d < 0 ? Math.round(mid - (j - top + 3) * slope) : 2 * mid - Math.round(mid - (j - top + 3) * slope);
       const put = (o, w, col) => r(d < 0 ? x + o : x - o - w + 1, j, w, 1, col);
-      put(-1, 1, K); put(0, 2, snow ? '#ffffff' : trim); put(2, 1, '#d9c8a4'); if (j > top + 2) put(3, 2, cols[1]);
+      put(-1, 1, K); put(0, 2, snow ? '#ffffff' : '#74513f'); put(2, 1, '#d9c8a4'); if (j > top + 2) put(3, 2, BRICK[1]);
     }
-    r(Math.floor(mid) - 1, top - 4, 3, 1, K);
-    r(x0 - 4, eave + 1, 5, 1, K); r(x1, eave + 1, 5, 1, K);
-    for (const x of [x0 - 3, x1]) r(x, eave - 1, 4, 2, '#cfc6b4');
+    r(mid - 1, top - 4, 3, 1, K);
+    for (const x of [x0 - 3, x1 - 0]) { r(x - 1, eave + 1, 5, 1, K); r(x, eave - 1, 4, 2, '#cfc6b4'); }
   };
-  gable(4, 37, 19, 41, OLD, '#6b5c40');
-  gable(69, 131, 5, 33, NEW, '#7b5a48');
+  gable(4, 46); gable(W - 47, W - 5);
 
   // White casement windows, all with tall narrow panes
-  const win = (x, y, panes, pw, h) => {
-    const w = panes * (pw + 1) + 1;
+  const win = (mid, y, panes, pw, h) => {
+    const w = panes * (pw + 1) + 1, x = mid - (w >> 1);
     r(x - 1, y - 1, w + 2, h + 2, K); r(x, y, w, h, '#ffffff');
     for (let n = 0; n < panes; n++) {
       const i = x + 1 + n * (pw + 1);
       r(i, y + 1, pw, h - 2, lit ? '#ffd261' : '#7fa9c4');
-      if (lit) r(i, y + 1, pw, Math.floor(h / 3), '#ffe9a0'); else { r(i, y + 1, pw, 2, '#5f86a3'); r(i + 1, y + 4, 1, h - 8, '#c3e2f0'); }
+      if (lit) r(i, y + 1, pw, Math.floor(h / 3), '#ffe9a0'); else { r(i, y + 1, pw, 2, '#5f86a3'); r(i + 1, y + 4, 1, h - 7, '#c3e2f0'); }
     }
     r(x - 2, y + h, w + 4, 2, K); r(x - 1, y + h, w + 2, 1, '#f4f1ea');
   };
-  win(10, 45, 4, 4, 13); win(10, 73, 4, 4, 15); win(46, 43, 3, 4, 12);
-  win(83, 36, 4, 6, 15); win(82, 68, 4, 7, 19);
+  for (const m of [25, W - 26]) { win(m, 33, 4, 5, 13); win(m, 57, 4, 6, 16); }
+  win(MID, 36, 3, 5, 10);
+  for (const x of [48, W - 49]) { r(x - 1, 33, 3, 51, '#241a2c'); r(x, 33, 1, 51, '#4b4358'); }
 
-  // Drainpipe where the two halves meet
-  r(66, 38, 2, 62, '#241a2c'); r(67, 38, 1, 62, '#4b4358');
-
-  // Porch: tiled lean-to over a white glazed front
-  for (let j = 60; j < 69; j++) { const o = Math.floor((68 - j) / 3); for (let i = 38 + o; i < 65; i++) r(i, j, 1, 1, snow && j < 65 ? '#f4f9ff' : tile(i, j, RED)); r(37 + o, j, 1, 1, K); }
-  r(39, 59, 26, 1, K); r(36, 69, 29, 1, K);
-  r(39, 70, 25, 30, K); r(40, 70, 23, 29, '#ffffff');
+  // Porch: tiled lean-to over a white glazed front, door in the middle
+  for (let j = 50; j < 57; j++) { const o = (56 - j) >> 1; for (let i = 52 + o; i < W - 52 - o; i++) r(i, j, 1, 1, snow && j < 54 ? '#f4f9ff' : tile(i, j)); r(51 + o, j, 1, 1, K); r(W - 52 - o, j, 1, 1, K); }
+  r(54, 49, W - 108, 1, K); r(51, 57, W - 102, 1, K);
+  r(53, 58, 31, 27, K); r(54, 58, 29, 26, '#ffffff');
   const glass = lit ? '#ffd261' : '#8fbad2', shine = lit ? '#fff0b8' : '#cbe7f3';
-  r(42, 72, 19, 4, glass); r(47, 72, 1, 4, '#ffffff'); r(54, 72, 1, 4, '#ffffff');
-  r(42, 78, 6, 19, glass); r(43, 79, 1, 9, shine); r(59, 78, 2, 19, glass);
-  r(50, 78, 8, 21, '#3a2233'); r(51, 79, 6, 20, '#3f6f78'); r(52, 81, 4, 7, glass); r(52, 81, 1, 5, shine); r(52, 91, 4, 5, '#345d66'); r(56, 89, 1, 2, '#ffd84a');
-  r(37, 100, 29, 3, K); r(38, 100, 27, 2, '#cfc3b0'); r(38, 100, 27, 1, snow ? '#ffffff' : '#e3d8c6');
-
-  // Aerial
-  r(21, 6, 1, 10, '#4b4358'); r(14, 6, 14, 1, '#4b4358'); for (const x of [15, 18, 24, 27]) r(x, 4, 1, 4, '#4b4358');
-  r(3, BASE, 35, 1, K); r(64, BASE, 69, 1, K);
+  for (const x of [56, 64, 74]) r(x, 60, x === 64 ? 9 : 7, 3, glass);
+  for (const x of [56, 76]) { r(x, 65, 5, 17, glass); r(x + 1, 66, 1, 8, shine); }
+  r(63, 65, 11, 19, K); r(64, 66, 9, 18, '#3f6f78'); r(66, 68, 5, 7, glass); r(66, 68, 1, 5, shine); r(66, 77, 5, 4, '#345d66'); r(71, 75, 1, 2, '#ffd84a');
+  r(50, 84, 37, 3, K); r(51, 84, 35, 2, '#cfc3b0'); r(51, 84, 35, 1, snow ? '#ffffff' : '#e3d8c6');
+  r(3, BASE, 48, 1, K); r(W - 51, BASE, 48, 1, K);
   return c;
 }
 /** Tall pampas grass with cream plumes. */
@@ -325,4 +349,33 @@ export const cat = keep((tail) => {
   r(10, 2, 7, 7, K); r(10, 0, 2, 3, K); r(15, 0, 2, 3, K); r(11, 3, 5, 5, '#e8923a'); r(12, 5, 1, 1, K); r(14, 5, 1, 1, K); r(13, 6, 1, 1, '#ffb7cf');
   if (tail) { r(0, 3, 3, 8, K); r(1, 4, 1, 7, '#e8923a'); } else { r(0, 8, 4, 4, K); r(1, 9, 3, 2, '#e8923a'); }
   return c;
+});
+/** A low garden shrub, flowering in season. */
+export function shrub(seasonName, seed) {
+  const [c, r] = brush(20, 16), rand = rng(seed), S = SEASONS[seasonName], winter = seasonName === 'winter';
+  const inside = (i, j) => ((i - 9.5) / 9.5) ** 2 + ((j - 8) / 7.6) ** 2 < 1;
+  for (let j = 0; j < 16; j++) for (let i = 0; i < 20; i++) {
+    if (!inside(i, j)) continue;
+    const edge = !inside(i - 1, j) || !inside(i + 1, j) || !inside(i, j - 1) || !inside(i, j + 1), v = rand();
+    r(i, j, 1, 1, edge ? mix(S.leaf[3], '#1c1030', 0.4) : winter && j < 6 && v > 0.35 ? '#f4f9ff' : S.flowers.length && v > 0.86 ? S.flowers[seed % S.flowers.length] : S.leaf[j > 11 ? 3 : v > 0.7 && !winter ? 2 : v > 0.35 ? 1 : 0]);
+  }
+  return c;
+}
+/** A garden palm. */
+export function palm(snow) {
+  const [c, r] = brush(40, 44);
+  for (let j = 18; j < 43; j++) { r(17, j, 6, 1, K); r(18, j, 4, 1, j % 3 ? '#8a6238' : '#6b4a2a'); }
+  r(17, 42, 6, 1, K);
+  const leaf = (dx, dy, col) => { for (let k = 0; k <= 16; k++) { const t = k / 16, x = Math.round(20 + dx * t), y = Math.round(17 + dy * t + 9 * t * t), h = Math.round(4 * Math.sin(Math.PI * Math.min(1, t + 0.15))) + 1; r(x - 1, y - 1, 3, h + 2, '#1f3d2b'); } for (let k = 0; k <= 16; k++) { const t = k / 16, x = Math.round(20 + dx * t), y = Math.round(17 + dy * t + 9 * t * t), h = Math.round(4 * Math.sin(Math.PI * Math.min(1, t + 0.15))) + 1; r(x, y, 1, h, k % 2 ? col : '#5fae4a'); r(x, y, 1, 1, snow ? '#f4f9ff' : '#a5dc6a'); } };
+  for (const [x, y] of [[-8, -15], [8, -15], [-16, -12], [16, -12], [-18, -3], [18, -3], [-11, 3], [11, 3], [0, -14]]) leaf(x, y, '#3f8f3f');
+  return c;
+}
+export const CARS = ['#e5484d', '#3f7fd6', '#58b04a', '#e0b020', '#f4f0ee'];
+export const car = keep((n, flip, wheel, lit) => {
+  const [c, r] = brush(44, 20), col = CARS[n], low = mix(col, '#2a1840', 0.3);
+  r(10, 0, 23, 9, K); r(11, 1, 21, 8, col); r(12, 2, 9, 6, '#a8dcf0'); r(23, 2, 8, 6, '#a8dcf0'); r(13, 3, 2, 3, '#e6f8ff'); r(24, 3, 2, 3, '#e6f8ff');
+  r(1, 7, 42, 9, K); r(2, 8, 40, 7, col); r(2, 12, 40, 3, low); r(21, 8, 1, 6, low); r(24, 10, 3, 1, K);
+  r(40, 9, 2, 3, lit ? '#fff6b0' : '#fffaf0'); r(2, 9, 2, 3, '#e5484d');
+  for (const x of [7, 29]) { r(x, 12, 8, 8, K); r(x + 1, 11, 6, 1, K); r(x + 2, 14, 4, 4, '#b9b6c6'); r(wheel ? x + 3 : x + 2, wheel ? 14 : 15, wheel ? 1 : 4, wheel ? 4 : 1, '#6d6a7c'); }
+  return flip ? mirror(c) : c;
 });
