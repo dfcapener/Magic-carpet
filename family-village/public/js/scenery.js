@@ -137,20 +137,103 @@ function windowAt(r, x, y, lit, w = 12, h = 11) {
   r(x + w / 2 - 0.5 | 0, y, 1, h, '#fff3d6'); r(x, y + (h >> 1), w, 1, '#fff3d6');
   r(x - 2, y + h + 1, w + 4, 2, K); r(x - 1, y + h + 1, w + 2, 1, '#b5713d');
 }
+/** The family home: two brick gables with a set-back middle and a glazed porch. */
 export function house(lit, snow) {
-  const [c, r] = brush(88, 76);
-  r(62, 4, 11, 20, K); r(63, 5, 9, 19, '#b0584a'); r(63, 9, 9, 1, '#8b3f38'); r(63, 14, 9, 1, '#8b3f38'); r(61, 3, 13, 3, K); r(62, 4, 11, 1, snow ? '#fff' : '#d47a62');
-  r(9, 37, 70, 37, K); r(10, 37, 68, 36, '#f7e2b8');
-  for (let j = 42; j < 72; j += 5) r(10, j, 68, 1, '#e6c992');
-  r(10, 37, 68, 3, '#cda56c'); r(10, 69, 68, 4, '#a9836a'); for (let i = 12; i < 78; i += 7) r(i, 70, 1, 3, '#86634f');
-  r(10, 40, 3, 29, '#a8693a'); r(75, 40, 3, 29, '#8a5330');
-  roof(r, 4, 12, 80, 26, 14, ['#d8503f', '#a83436', '#f07a58'], snow);
-  windowAt(r, 18, 46, lit); windowAt(r, 58, 46, lit);
-  for (const x of [17, 57]) { r(x, 60, 14, 4, K); r(x + 1, 61, 12, 3, '#9a5f36'); for (let i = 0; i < 4; i++) { r(x + 1 + i * 3, 58, 3, 3, snow ? '#f4f9ff' : ['#ff7fae', '#ffd84a', '#ffffff', '#ff7fae'][i]); } }
-  r(36, 45, 17, 29, K); r(37, 46, 15, 28, '#6f4326'); r(38, 47, 13, 26, '#a8653a'); r(42, 47, 1, 26, '#8a5030'); r(46, 47, 1, 26, '#8a5030');
-  r(42, 50, 5, 5, K); r(43, 51, 3, 3, lit ? '#ffe58a' : '#8fd0ee'); r(48, 60, 2, 2, '#ffd84a');
-  r(33, 74, 23, 2, K); r(34, 73, 21, 2, '#c9b8a4');
-  r(34, 41, 21, 4, K); r(35, 41, 19, 3, snow ? '#fff' : '#5f9e55');
+  const W = 136, BASE = 100, [c, r] = brush(W, 104);
+  const brick = (i, j, [base, joint, hi]) => {
+    const row = Math.floor(j / 3);
+    if (j % 3 === 2 || (i + (row % 2) * 3) % 6 === 0) return joint;
+    return hash(Math.floor((i + (row % 2) * 3) / 6), row) > 0.72 ? hi : base;
+  };
+  const OLD = ['#96503f', '#7d4236', '#a55c48'], NEW = ['#a9563f', '#8f4735', '#b96449'];
+  const tile = (i, j, cols) => (j % 4 === 3 || (i + (Math.floor(j / 4) % 2) * 2) % 5 === 0 ? cols[1] : hash(i >> 2, j >> 2) > 0.7 ? cols[2] : cols[0]);
+  const MOSS = ['#7d6a4c', '#655339', '#8b8350'], RED = ['#8d5646', '#744436', '#a06854'];
+
+  // Middle roof, sloping down to the front: old tiles meeting the newer red ones
+  for (let j = 14; j < 35; j++) for (let i = 20; i < 98; i++) {
+    const edge = 22 + (34 - j) * 0.9;
+    if (i < edge) continue;
+    r(i, j, 1, 1, j === 14 ? K : snow && j < 24 + noise(i / 6, 9) * 9 ? (j < 17 ? '#ffffff' : '#edf4fc') : tile(i, j, i - j * 0.6 > 46 ? RED : MOSS));
+  }
+  // Middle wall, in shade as it sits further back
+  for (let j = 36; j < BASE; j++) for (let i = 38; i < 68; i++) r(i, j, 1, 1, mix(brick(i, j, OLD), '#2a1840', j < 41 ? 0.42 : 0.14));
+  r(36, 34, 32, 1, K); r(36, 35, 32, 2, '#efe9df'); r(36, 37, 32, 1, K);
+
+  const gable = (x0, x1, top, eave, cols, trim) => {
+    const mid = (x0 + x1) / 2, slope = (mid - x0 + 3) / (eave - top);
+    for (let j = top; j < BASE; j++) {
+      const half = j < eave ? (j - top) * slope : mid - x0;
+      const a = Math.ceil(mid - half), z = Math.floor(mid + half);
+      if (j >= eave) { r(x0 - 1, j, 1, 1, K); r(x1 + 1, j, 1, 1, K); }
+      for (let i = a; i <= z; i++) if (i >= x0 && i <= x1) r(i, j, 1, 1, i > x1 - 2 && j > eave ? cols[1] : brick(i, j, cols));
+    }
+    // Roof edge: tile, then a pale verge against the brick
+    for (let j = top - 3; j < eave + 1; j++) for (const d of [-1, 1]) {
+      const x = Math.round(mid + d * (j - top + 3) * slope);
+      const put = (o, w, col) => r(d < 0 ? x + o : x - o - w + 1, j, w, 1, col);
+      put(-1, 1, K); put(0, 2, snow ? '#ffffff' : trim); put(2, 1, '#d9c8a4'); if (j > top + 2) put(3, 2, cols[1]);
+    }
+    r(Math.floor(mid) - 1, top - 4, 3, 1, K);
+    r(x0 - 4, eave + 1, 5, 1, K); r(x1, eave + 1, 5, 1, K);
+    for (const x of [x0 - 3, x1]) r(x, eave - 1, 4, 2, '#cfc6b4');
+  };
+  gable(4, 37, 19, 41, OLD, '#6b5c40');
+  gable(69, 131, 5, 33, NEW, '#7b5a48');
+
+  // White casement windows, all with tall narrow panes
+  const win = (x, y, panes, pw, h) => {
+    const w = panes * (pw + 1) + 1;
+    r(x - 1, y - 1, w + 2, h + 2, K); r(x, y, w, h, '#ffffff');
+    for (let n = 0; n < panes; n++) {
+      const i = x + 1 + n * (pw + 1);
+      r(i, y + 1, pw, h - 2, lit ? '#ffd261' : '#7fa9c4');
+      if (lit) r(i, y + 1, pw, Math.floor(h / 3), '#ffe9a0'); else { r(i, y + 1, pw, 2, '#5f86a3'); r(i + 1, y + 4, 1, h - 8, '#c3e2f0'); }
+    }
+    r(x - 2, y + h, w + 4, 2, K); r(x - 1, y + h, w + 2, 1, '#f4f1ea');
+  };
+  win(10, 45, 4, 4, 13); win(10, 73, 4, 4, 15); win(46, 43, 3, 4, 12);
+  win(83, 36, 4, 6, 15); win(82, 68, 4, 7, 19);
+
+  // Drainpipe where the two halves meet
+  r(66, 38, 2, 62, '#241a2c'); r(67, 38, 1, 62, '#4b4358');
+
+  // Porch: tiled lean-to over a white glazed front
+  for (let j = 60; j < 69; j++) { const o = Math.floor((68 - j) / 3); for (let i = 38 + o; i < 65; i++) r(i, j, 1, 1, snow && j < 65 ? '#f4f9ff' : tile(i, j, RED)); r(37 + o, j, 1, 1, K); }
+  r(39, 59, 26, 1, K); r(36, 69, 29, 1, K);
+  r(39, 70, 25, 30, K); r(40, 70, 23, 29, '#ffffff');
+  const glass = lit ? '#ffd261' : '#8fbad2', shine = lit ? '#fff0b8' : '#cbe7f3';
+  r(42, 72, 19, 4, glass); r(47, 72, 1, 4, '#ffffff'); r(54, 72, 1, 4, '#ffffff');
+  r(42, 78, 6, 19, glass); r(43, 79, 1, 9, shine); r(59, 78, 2, 19, glass);
+  r(50, 78, 8, 21, '#3a2233'); r(51, 79, 6, 20, '#3f6f78'); r(52, 81, 4, 7, glass); r(52, 81, 1, 5, shine); r(52, 91, 4, 5, '#345d66'); r(56, 89, 1, 2, '#ffd84a');
+  r(37, 100, 29, 3, K); r(38, 100, 27, 2, '#cfc3b0'); r(38, 100, 27, 1, snow ? '#ffffff' : '#e3d8c6');
+
+  // Aerial
+  r(21, 6, 1, 10, '#4b4358'); r(14, 6, 14, 1, '#4b4358'); for (const x of [15, 18, 24, 27]) r(x, 4, 1, 4, '#4b4358');
+  r(3, BASE, 35, 1, K); r(64, BASE, 69, 1, K);
+  return c;
+}
+/** Tall pampas grass with cream plumes. */
+export function pampas(snow) {
+  const [c, r] = brush(38, 44), rand = rng(5);
+  for (let n = 0; n < 60; n++) {
+    const lean = (n / 59 - 0.5) * 30, len = 15 + rand() * 11, col = ['#5f7f3c', '#7d9a4a', '#97ae5c', '#48662f'][n % 4];
+    for (let k = 0; k < len; k++) { const t = k / len; r(Math.round(19 + lean * 0.22 + lean * t * t * 0.62), Math.round(43 - k * (1 - t * 0.25)), 1, 1, snow && t > 0.75 ? '#edf4fc' : col); }
+  }
+  for (const [x, y, h] of [[9, 9, 11], [15, 3, 13], [21, 1, 13], [26, 6, 12], [31, 12, 10]]) {
+    for (let j = y + h; j < 34; j++) r(Math.round(x + (19 - x) * ((j - y - h) / (34 - y - h)) * 0.7) + 1, j, 1, 1, '#b7a772');
+    r(x, y, 3, h, '#c9b88c'); r(x - 1, y + 3, 5, h - 5, '#c9b88c'); r(x, y + 1, 2, h - 2, '#f3e8c8'); r(x - 1, y + 4, 2, h - 7, '#fff8e2'); r(x + 1, y - 1, 1, 2, '#f3e8c8');
+  }
+  return c;
+}
+/** A rounded evergreen with yellow-edged leaves. */
+export function bush(snow) {
+  const [c, r] = brush(26, 26), rand = rng(9);
+  const inside = (i, j) => ((i - 13) / 12) ** 2 + ((j - 13) / 12) ** 2 < 1;
+  for (let j = 0; j < 26; j++) for (let i = 0; i < 26; i++) {
+    if (!inside(i, j)) continue;
+    const edge = !inside(i - 1, j) || !inside(i + 1, j) || !inside(i, j - 1) || !inside(i, j + 1), v = rand();
+    r(i, j, 1, 1, edge ? '#1f3528' : snow && j < 8 && v > 0.3 ? '#f4f9ff' : v > 0.72 ? '#d8d072' : v > 0.4 ? '#4f7d46' : j > 17 ? '#2b4d33' : '#3a6439');
+  }
   return c;
 }
 export function school(lit, snow) {

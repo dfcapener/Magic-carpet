@@ -46,27 +46,29 @@ export class World {
   layout() {
     const { w, tall } = this, h = this.h - this.foot;
     const at = (fx, fy) => ({ x: Math.round(w * fx), y: Math.round(h * fy) });
+    // The house is the centrepiece. A lane runs past its front door.
     const L = tall ? {
-      house: at(0.27, 0.385), school: at(0.74, 0.4), board: at(0.5, 0.5), fire: at(0.27, 0.62), table: at(0.27, 0.735),
-      bus: at(0.85, 0.54), pond: at(0.76, 0.69), pitch: at(0.3, 0.88), garden: at(0.8, 0.88),
+      house: at(0.37, 0.455), school: at(0.72, 0.7), board: at(0.83, 0.385), fire: at(0.24, 0.615), table: at(0.22, 0.745),
+      bus: at(0.8, 0.49), pond: at(0.75, 0.83), pitch: at(0.27, 0.905), garden: at(0.84, 0.955),
     } : {
-      house: at(0.17, 0.52), school: at(0.59, 0.42), board: at(0.375, 0.5), fire: at(0.36, 0.75), table: at(0.235, 0.76),
-      bus: at(0.86, 0.45), pond: at(0.86, 0.73), pitch: at(0.61, 0.83), garden: at(0.09, 0.83),
+      house: at(0.4, 0.57), school: at(0.755, 0.525), board: at(0.14, 0.59), fire: at(0.4, 0.79), table: at(0.235, 0.81),
+      bus: at(0.92, 0.61), pond: at(0.875, 0.81), pitch: at(0.63, 0.86), garden: at(0.08, 0.85),
     };
-    L.pond.rx = Math.min(w * (tall ? 0.18 : 0.105), 58); L.pond.ry = Math.min(h * 0.13, 32);
-    const hub = { x: L.board.x, y: L.board.y + 14 };
-    const door = (b) => ({ x: b.x, y: b.y + 3 });
-    L.paths = [
-      [door(L.house), { x: L.house.x, y: hub.y }], [{ x: L.house.x, y: hub.y }, hub],
-      [door(L.school), { x: L.school.x, y: hub.y }], [hub, { x: L.school.x, y: hub.y }],
-      [{ x: L.school.x, y: hub.y }, { x: L.bus.x, y: L.bus.y + 6 }], [{ x: L.bus.x, y: L.bus.y + 6 }, { x: w + 10, y: L.bus.y + 6 }],
-      [hub, L.fire],
-    ];
+    L.pond.rx = Math.min(w * (tall ? 0.18 : 0.105), 58); L.pond.ry = Math.min(h * (tall ? 0.07 : 0.12), 32);
+    const lane = L.bus.y + 7, door = L.house.x - 14, p = (x, y) => ({ x, y });
+    L.lane = p(door + 30, lane);
+    L.paths = [[p(door, L.house.y + 3), p(door, lane)], [p(door, lane), p(w + 10, lane)]];
+    if (tall) {
+      const side = L.school.x - 62;
+      L.paths.push([p(L.fire.x, lane), p(door, lane)], [p(L.fire.x, lane), L.fire], [p(side, lane), p(side, L.school.y + 7)], [p(side, L.school.y + 7), p(L.school.x, L.school.y + 7)]);
+    } else {
+      L.paths.push([p(L.board.x, lane), p(door, lane)], [p(L.school.x, L.school.y + 3), p(L.school.x, lane)], [p(L.fire.x, lane), L.fire]);
+    }
     this.L = L;
 
     // Solid things, for walking round.
     this.solid = [
-      [L.house.x - 36, L.house.y - 30, 72, 29], [L.school.x - 42, L.school.y - 30, 84, 29], [L.board.x - 20, L.board.y - 9, 40, 9],
+      [L.house.x - 66, L.house.y - 34, 132, 34], [L.house.x - 72, L.house.y - 2, 26, 7], [L.house.x + 52, L.house.y - 2, 20, 7], [L.school.x - 42, L.school.y - 30, 84, 29], [L.board.x - 20, L.board.y - 9, 40, 9],
       [L.fire.x - 8, L.fire.y - 7, 16, 12], [L.table.x - 20, L.table.y - 14, 40, 14], [L.bus.x - 8, L.bus.y - 10, 34, 10],
       [L.garden.x - 24, L.garden.y - 15, 48, 32], [L.pitch.x - 46, L.pitch.y - 14, 12, 24], [L.pitch.x + 34, L.pitch.y - 14, 12, 24],
     ];
@@ -83,7 +85,7 @@ export class World {
       if (y < 20 || !clear(x, y) || this.trees.some((t) => Math.abs(t.x - x) < 17 && Math.abs(t.y - y) < 12)) continue;
       this.trees.push({ x, y, kind: rand() < 0.4 ? 'pine' : 'oak', seed: k % 6 });
     }
-    this.lamps = [{ x: L.house.x + 28, y: hub.y - 5 }, { x: L.school.x - 26, y: hub.y - 5 }, { x: L.bus.x - 16, y: L.bus.y - 2 }];
+    this.lamps = [...(tall ? [] : [{ x: L.house.x + 78, y: lane - 4 }]), { x: tall ? L.fire.x - 22 : L.board.x + 27, y: lane - 4 }, { x: L.bus.x - 16, y: L.bus.y - 2 }];
 
     this.gw = Math.ceil(w / CELL); this.gh = Math.ceil(h / CELL);
     this.grid = new Uint8Array(this.gw * this.gh);
@@ -95,8 +97,8 @@ export class World {
     }
     const herd = (n, art, x, y, rx, ry, speed) => Array.from({ length: n }, (_, i) => ({ art, hx: x, hy: y, rx, ry, speed, x: x + (i - 1) * rx * 0.6, y: y + (i % 2) * 5, tx: 0, ty: 0, wait: 1 + i * 2, f: 0 }));
     this.critters = [
-      ...herd(3, Art.chicken, L.garden.x + 14, L.garden.y - 24, 34, 6, 12),
-      ...herd(3, Art.sheep, tall ? w * 0.6 : (L.fire.x + L.pitch.x) / 2 + 8, tall ? (L.pond.y + L.pitch.y) / 2 + 6 : L.board.y + 54, tall ? 40 : 38, 8, 7),
+      ...herd(3, Art.chicken, tall ? L.table.x + 50 : L.garden.x + 14, tall ? L.table.y + 16 : L.garden.y - 24, tall ? 16 : 34, 6, 12),
+      ...herd(3, Art.sheep, tall ? L.house.x + 6 : L.pitch.x + 4, tall ? L.fire.y + 4 : (lane + L.pitch.y) / 2 - 1, tall ? 16 : 44, 5, 7),
     ];
     for (const p of this.people) this.place(p);
     this.season = ''; // forces a repaint of the scenery
@@ -113,7 +115,7 @@ export class World {
     }
     const snow = name === 'winter';
     this.season = name; this.lit = lit;
-    this.art = { house: Art.house(lit, snow), school: Art.school(lit, snow), board: Art.board(snow), bus: Art.busStop(snow), table: Art.table(snow), goal: Art.goal(), lamp: Art.lamp(lit) };
+    this.art = { house: Art.house(lit, snow), school: Art.school(lit, snow), board: Art.board(snow), pampas: Art.pampas(snow), bush: Art.bush(snow), bus: Art.busStop(snow), table: Art.table(snow), goal: Art.goal(), lamp: Art.lamp(lit) };
   }
 
   /** plans: [{ member, kind, soon, hat, asleep }] in family order. `soon` = not started yet. */
@@ -193,7 +195,7 @@ export class World {
   place(p) {
     const s = this.spotFor(p);
     if (s) { p.x = s.x; p.y = s.y; this.settle(p, s); } else {
-      const L = this.L, [i, j] = this.free(L.board.x + (p.i % 2 ? 1 : -1) * (22 + p.i * 14), L.board.y + 18 + (p.i % 3) * 9);
+      const L = this.L, [i, j] = this.free(L.lane.x + (p.i % 2 ? 1 : -1) * (14 + p.i * 13), L.lane.y - 2 + (p.i % 3) * 8);
       p.x = i * CELL + 4; p.y = j * CELL + 5; p.arrived = false; p.wade = false;
     }
     p.path = [];
@@ -247,7 +249,6 @@ export class World {
     const often = (perSec) => Math.random() < perSec * dt;
     const L = this.L;
     if (!calm.matches) {
-      if (often(2.2)) add({ x: L.house.x + 23, y: L.house.y - 72, vx: 3, vy: -7, life: 4, size: 3, col: 'rgba(240,240,250,.6)', grow: 1 });
       if (this.season === 'winter' && often(16)) add({ x: Math.random() * this.w * 1.2, y: -2, vx: -5, vy: 14 + Math.random() * 8, life: 26, size: Math.random() < 0.25 ? 2 : 1, col: '#ffffff', sway: 6, over: 1 });
       if (this.season === 'autumn' && often(1.6)) add({ x: Math.random() * this.w * 1.3, y: -2, vx: -10, vy: 13, life: 26, size: 2, col: ['#ea9238', '#cf6a2c', '#ffc152'][Math.random() * 3 | 0], sway: 14, over: 1 });
       if (this.season === 'spring' && often(1.4)) add({ x: Math.random() * this.w * 1.3, y: -2, vx: -12, vy: 11, life: 28, size: 2, col: '#ffc4dc', sway: 12, over: 1 });
@@ -276,7 +277,7 @@ export class World {
     }
     const list = [];
     const put = (img, px, py, base = py, shadow = 0) => list.push({ base, go: () => { if (shadow) this.shadow(px, py, shadow); x.drawImage(img, Math.round(px - img.width / 2), Math.round(py - img.height)); } });
-    put(art.house, L.house.x, L.house.y); put(art.school, L.school.x, L.school.y); put(art.board, L.board.x, L.board.y);
+    put(art.house, L.house.x, L.house.y + 4, L.house.y); put(art.pampas, L.house.x - 59, L.house.y + 6, L.house.y + 5, 9); put(art.bush, L.house.x + 63, L.house.y + 6, L.house.y + 5, 9); put(art.school, L.school.x, L.school.y); put(art.board, L.board.x, L.board.y);
     put(art.bus, L.bus.x + 10, L.bus.y); put(art.table, L.table.x, L.table.y, L.table.y - 2);
     put(art.goal, L.pitch.x - 40, L.pitch.y + 12); put(art.goal, L.pitch.x + 40, L.pitch.y + 12);
     for (const l of this.lamps) put(art.lamp, l.x, l.y);
@@ -408,7 +409,7 @@ export class World {
     // Dusk leans purple, midnight leans blue.
     n.fillStyle = `rgba(${Math.round(66 - 48 * d)},${Math.round(34 - 8 * d)},${Math.round(92 - 8 * d)},${0.62 * d})`;
     n.fillRect(0, 0, this.w, this.h);
-    const lights = [[L.fire.x, L.fire.y - 5, 62 + Math.sin(this.t * 9) * 1.5, 0.95], [L.house.x - 20, L.house.y - 22, 32, 0.75], [L.house.x + 20, L.house.y - 22, 32, 0.75], [L.school.x - 26, L.school.y - 22, 28, 0.6], [L.school.x + 26, L.school.y - 22, 28, 0.6], ...this.lamps.map((l) => [l.x, l.y - 24, 36, 0.8])];
+    const lights = [[L.fire.x, L.fire.y - 5, 62 + Math.sin(this.t * 9) * 1.5, 0.95], [L.house.x - 46, L.house.y - 34, 40, 0.75], [L.house.x - 14, L.house.y - 18, 30, 0.8], [L.house.x + 32, L.house.y - 36, 52, 0.8], [L.school.x - 26, L.school.y - 22, 28, 0.6], [L.school.x + 26, L.school.y - 22, 28, 0.6], ...this.lamps.map((l) => [l.x, l.y - 24, 36, 0.8])];
     const soft = this.season === 'winter' ? 0.72 : 1; // snow glares otherwise
     if (this.lit) for (const [mode, target, col, k] of [['destination-out', n, '0,0,0', soft], ['lighter', x, '255,150,50', 0.2 * d]]) {
       if (target === x) x.drawImage(this.dark, 0, 0);
