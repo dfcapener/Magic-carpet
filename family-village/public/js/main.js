@@ -20,10 +20,12 @@ function resize() {
   world.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 3), $('dock').offsetHeight || 0);
 }
 
+// Bedtimes and getting-up time, in minutes after midnight.
+const KIDS_BED = 18 * 60 + 30, BED = 22 * 60 + 30, WAKE = 7 * 60;
 function sync() {
   const { members, events } = store.state, now = clock(), date = D.localISO(now), time = D.localTime(now);
   const mins = D.minutes(time);
-  const late = mins >= 22 * 60 + 30 || mins < 6 * 60, kidsLate = mins >= 20 * 60 + 30 || mins < 6 * 60 + 30;
+  const late = mins >= BED || mins < WAKE, kidsLate = mins >= KIDS_BED || mins < WAKE;
 
   world.setPlans(members.map((member) => {
     const { now: doing, next, allDay } = D.nowAndNext(events, member.id, date, time, 0);
