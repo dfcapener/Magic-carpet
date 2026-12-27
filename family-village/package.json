@@ -1,0 +1,13 @@
+{
+  "name": "family-village",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A family calendar that lives in a little pixel-art village",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/unit.test.mjs",
+    "test:ui": "node test/ui.mjs"
+  }
+}

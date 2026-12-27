@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Family village</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="village" content="home">
+<meta name="theme-color" content="#5b3823">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Village">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="world" aria-hidden="true"></canvas>
+<div id="tags"></div>
+
+<header id="hud">
+  <div id="clock" class="wood">
+    <time id="time">--:--</time>
+    <span id="date"></span>
+    <span id="upnext"></span>
+  </div>
+  <ul id="countdowns" aria-label="Countdowns"></ul>
+  <div id="actions">
+    <button id="open-family" class="btn">Family calendar</button>
+    <button id="add-event" class="btn go">Add</button>
+  </div>
+</header>
+
+<p id="offline" class="wood" role="status" hidden>Can't reach the village server. Showing the last calendar we had.</p>
+
+<section id="welcome" class="paper" hidden>
+  <h1>Who lives here?</h1>
+  <p>Your village is ready and nobody has moved in. Make a character for each person in the family.</p>
+  <button id="first-person" class="btn go">Make the first character</button>
+</section>
+
+<nav id="dock" aria-label="Family"></nav>
+
+<dialog id="panel" class="paper" aria-labelledby="panel-title"></dialog>
+<dialog id="form" class="paper" aria-labelledby="form-title"></dialog>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
