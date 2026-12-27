@@ -1,7 +1,7 @@
 # Family Village
 
 A family calendar for a wall tablet that looks like a cosy pixel-art game.
-Everyone in the family is a character in a small village. Tap someone to see
+Everyone in the family, dogs included, is a character in a small village. Tap someone to see
 their calendar.
 
 The village follows the calendar. People set off 20 minutes early and go to the

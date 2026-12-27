@@ -2,6 +2,7 @@
 // live updates. In the shareable preview (<meta name="village" content="demo">)
 // it is sample data kept in this browser only.
 import { applyChange, placeImported } from './model.js';
+import { DOG } from './people.js';
 import { addDays, weekStart } from './dates.js';
 
 export const newId = () => [...crypto.getRandomValues(new Uint8Array(9))].map((b) => b.toString(36).padStart(2, '0')).join('');
@@ -22,7 +23,9 @@ export function start(onChange, today) {
   if (DEMO) {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem('village-demo-1')); } catch { /* storage may be blocked */ }
-    accept(saved || sample(today));
+    // Previews saved before the dog arrived still get to meet her.
+    if (saved && !saved.members.some((m) => m.size === 'dog') && !saved.metDog) saved.members.push(sample(today).members.find((m) => m.size === 'dog'));
+    accept({ ...(saved || sample(today)), metDog: true });
     return;
   }
   const live = new EventSource('api/live');
@@ -61,6 +64,7 @@ export function sample(today) {
       who('hazel', 'Hazel', { hair: 'long', hairColor: '#c0502a', shirt: '#2f9c8c', extra: 'glasses' }),
       who('juni', 'Juni', { size: 'kid', hair: 'ponytail', hairColor: '#e0a040', shirt: '#d95fae' }),
       who('ash', 'Ash', { size: 'kid', hair: 'spiky', hairColor: '#4a2f28', shirt: '#e5484d' }),
+      who('bella', 'Bella', DOG),
     ],
     events: [
       ev('School', 'school', ['juni', 'ash'], mon, { start: '08:45', end: '15:15', repeat: 'weekdays' }),
@@ -75,6 +79,9 @@ export function sample(today) {
       ev('Pizza night', 'food', ['rowan', 'hazel', 'juni', 'ash'], on(4), { start: '18:00', end: '19:30', repeat: 'weekly' }),
       ev('Roast at home', 'food', ['rowan', 'hazel', 'juni', 'ash'], on(6), { start: '13:00', end: '15:00', repeat: 'weekly' }),
       ev('Bins out', 'home', ['rowan'], on(0), { start: '19:00', end: '19:15', repeat: 'fortnightly' }),
+      ev('Walkies', 'walk', ['bella', 'rowan'], mon, { start: '07:15', end: '08:00', repeat: 'daily' }),
+      ev('Walkies', 'walk', ['bella', 'hazel'], mon, { start: '17:30', end: '18:00', repeat: 'daily' }),
+      ev('Bella groomer', 'health', ['bella'], addDays(today, 5), { start: '10:00', end: '11:30' }),
       ev('Dentist', 'health', ['juni', 'hazel'], addDays(today, 3), { start: '15:40', end: '16:10' }),
       ev("Juni's birthday", 'birthday', ['juni'], addDays(today, 12), { repeat: 'yearly' }),
       ev('Seaside', 'trip', ['rowan', 'hazel', 'juni', 'ash'], addDays(today, 26), { endDate: addDays(today, 29) }),

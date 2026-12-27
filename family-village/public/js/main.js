@@ -2,7 +2,7 @@
 // the calendar. Add ?at=2026-07-01T21:30 to the address to preview a moment.
 import * as D from './dates.js';
 import { World, darkness } from './world.js';
-import { portrait, iconImg, mix } from './people.js';
+import { portrait, iconImg, mix, headroom } from './people.js';
 import { store, start } from './store.js';
 import { el, openPanel, closePanel, refresh, eventForm, personForm, setClock, shortLine, onColour } from './ui.js';
 
@@ -80,7 +80,7 @@ function placeTags() {
   const done = [];
   for (const { p, t } of list) {
     if (!t.w) { t.w = t.firstChild.offsetWidth; }
-    const w = Math.max(56, t.w), body = (p.member.size === 'kid' ? 26 : 30) * s;
+    const w = Math.max(56, t.w), body = (30 - headroom(p.member)) * s;
     const x = Math.max(2, Math.min(innerWidth - w - 2, p.x * s - w / 2));
     let y = p.y * s + 3;
     // Nudge name tags apart when people stand together.

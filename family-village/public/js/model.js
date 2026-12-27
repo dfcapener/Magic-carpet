@@ -4,11 +4,11 @@ import { addDays, isDate, isTime, localISO, localTime, REPEATS } from './dates.j
 export const KINDS = {
   school: 'School', work: 'Work', sport: 'Sport', swim: 'Swimming', club: 'Club or music',
   food: 'Meal', party: 'Party', birthday: 'Birthday', health: 'Doctor or dentist',
-  trip: 'Trip', home: 'Home job', other: 'Something else',
+  trip: 'Trip', walk: 'Dog walk', home: 'Home job', other: 'Something else',
 };
 export const HAIR = ['short', 'long', 'bun', 'ponytail', 'curly', 'spiky', 'none'];
 export const EXTRAS = ['none', 'glasses', 'beard', 'cap', 'bow'];
-export const SIZES = ['grownup', 'kid'];
+export const SIZES = ['grownup', 'kid', 'dog'];
 
 const id = (s) => typeof s === 'string' && /^[\w-]{1,64}$/.test(s);
 const hex = (s) => typeof s === 'string' && /^#[0-9a-f]{6}$/i.test(s);
@@ -55,9 +55,10 @@ export function cleanEvent(e, memberIds) {
 
 // Guess the icon from the name, until someone picks one themselves.
 const GUESS = [
+  ['walk', /\bwalk(s|ies)?\b/i],
   ['birthday', /birthday|bday/i], ['swim', /swim|pool/i], ['club', /music|piano|guitar|violin|recorder|choir|band|drum|dance|ballet|scout|cub|brownie|rainbow|beaver|club|drama|lego/i],
   ['sport', /football|soccer|rugby|cricket|tennis|gym|run|sport|match|netball|hockey|judo|karate|yoga|golf|cycl|training/i],
-  ['health', /doctor|dentist|gp\b|hospital|optician|vaccin|jab|check.?up|vet\b|haircut/i], ['party', /party|wedding|playdate|play ?date|disco|sleepover/i],
+  ['health', /doctor|dentist|gp\b|hospital|optician|vaccin|jab|check.?up|vet\b|haircut|groom/i], ['party', /party|wedding|playdate|play ?date|disco|sleepover/i],
   ['trip', /holiday|trip|flight|train|airport|camping|beach|seaside|away|visit/i], ['food', /dinner|lunch|tea\b|breakfast|roast|pizza|bbq|meal|restaurant|cook/i],
   ['home', /bins?\b|clean|boiler|plumber|delivery|garden|laundry|hoover|shopping|chore/i], ['school', /school|nursery|homework|inset|parents.? evening|assembly|class|exam|pe kit/i], ['work', /work|office|meeting|shift|call\b/i],
 ];

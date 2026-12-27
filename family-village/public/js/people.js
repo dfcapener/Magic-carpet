@@ -17,6 +17,12 @@ export const mix = (a, b, t) => {
 const dark = (c, t = 0.28) => mix(c, '#2a1840', t);
 const light = (c, t = 0.25) => mix(c, '#fff4d0', t);
 
+/** A new dog's look: curly black, tan muzzle and legs. */
+export const DOG = { size: 'dog', hair: 'curly', extra: 'none', skin: '#d8a273', hairColor: '#3b3436', shirt: '#d98f9a', trousers: '#4a4a6a' };
+
+/** Empty rows above each kind of villager's head. */
+export const headroom = (m) => ({ kid: 4, dog: 10 }[m.size] || 0);
+
 const cache = new Map();
 
 /**
@@ -38,6 +44,7 @@ function draw(m, dir, pose, hat) {
   const r = (x, y, w, h, col) => {
     for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (j >= 0 && j < H && i >= 0 && i < W) g[j][i] = col;
   };
+  if (m.size === 'dog') { dog(r, m, dir, pose, hat); return paint(g, '#1d1420'); }
   const kid = m.size === 'kid';
   const side = dir === 'right', up = dir === 'up';
   const step = pose === 'walk1' ? 1 : pose === 'walk2' ? -1 : 0;
@@ -163,7 +170,53 @@ function draw(m, dir, pose, hat) {
     r(x, y - 2, 2, 3, b); r(x + 3, y - 2, 2, 3, b); r(x + 2, y - 1, 1, 1, '#c22f63');
   }
 
-  // Paint, then trace a dark outline round the whole shape.
+  return paint(g, OUT);
+}
+
+/** Dogs reuse the same looks: hairColor is the coat, skin the markings, shirt the harness. */
+function dog(r, m, dir, pose, hat) {
+  const coat = m.hairColor, curl = mix(coat, '#ffffff', 0.17), deep = mix(coat, '#120a18', 0.35), pale = mix(coat, '#ffffff', 0.68);
+  const tan = m.skin, tanD = dark(tan, 0.2), band = m.shirt, black = '#1d1420';
+  const step = pose === 'walk1' ? 1 : pose === 'walk2' ? -1 : 0, happy = pose === 'cheer', shut = pose === 'blink' || pose === 'sleep';
+  const curls = (list) => list.forEach(([x, y, c = curl]) => r(x, y, 2, 1, c));
+  let hx, hy; // top middle of the head, for hats
+  if (pose === 'sleep') {
+    r(4, 21, 12, 7, coat); r(3, 23, 14, 5, coat); r(6, 20, 8, 1, coat); r(3, 27, 14, 2, deep);
+    curls([[6, 21], [10, 22], [13, 24], [8, 24], [5, 24]]);
+    r(9, 22, 7, 6, coat); r(8, 23, 3, 5, pale); r(8, 23, 1, 5, coat); r(12, 25, 5, 3, tan); r(16, 25, 1, 1, black); r(13, 24, 2, 1, tanD); // nose on tail
+    r(3, 26, 7, 2, curl); hx = 12; hy = 22;
+  } else if (dir === 'right') {
+    const s = step * 2, up = happy || step > 0 ? 15 : 16;
+    r(5 - s, 24, 2, 5, tanD); r(12 - s, 24, 2, 5, tanD); r(4 + s, 24, 3, 5, tan); r(11 + s, 24, 3, 5, tan);
+    r(4, 18, 10, 6, coat); r(5, 17, 8, 1, coat); r(4, 23, 10, 2, deep); r(4, 22, 3, 3, coat);
+    curls([[5, 18], [7, 20], [5, 22]]);
+    r(1, up, 2, 4, coat); r(2, 18, 2, 2, coat); r(1, up, 1, 1, curl);
+    r(13, 20, 2, 3, pale); r(9, 17, 2, 7, band); r(9, 23, 2, 1, dark(band));
+    r(10, 11, 7, 8, coat); r(11, 10, 5, 1, coat); curls([[11, 10], [14, 11], [12, 12]]);
+    r(14, 15, 5, 3, tan); r(14, 17, 4, 1, tanD); r(18, 15, 1, 1, black); r(15, 13, 2, 1, tan);
+    if (shut) r(15, 14, 2, 1, black); else { r(15, 14, 1, 1, '#ffffff'); r(16, 14, 1, 1, black); }
+    r(9, 13, 4, 6, deep); r(10, 14, 1, 5, pale); r(12, 14, 1, 4, coat);
+    if (happy) r(16, 18, 2, 2, '#ff7f93');
+    hx = 13; hy = 10;
+  } else {
+    const up = dir === 'up', l = step > 0 ? 1 : 0, q = step < 0 ? 1 : 0;
+    r(6, 25, 3, 4 - l, up ? tanD : tan); r(11, 25, 3, 4 - q, up ? tanD : tan);
+    r(6, 19, 8, 7, coat); r(6, 25, 8, 1, deep); r(6, 20, 8, 1, band);
+    if (up) { curls([[7, 22], [11, 23]]); r(9, happy || step ? 17 : 18, 2, 6, curl); } else { r(8, 21, 4, 4, pale); r(11, 24, 1, 1, tan); r(9, 20, 2, 1, dark(band)); }
+    r(5, 11, 10, 8, coat); r(6, 10, 8, 1, coat); curls([[6, 10], [10, 10], [8, 12], [12, 12], [5, 13]]);
+    if (!up) {
+      r(7, 16, 6, 3, tan); r(6, 17, 8, 1, tan); r(7, 18, 6, 1, tanD); r(9, 16, 2, 1, black); r(7, 13, 2, 1, tan); r(11, 13, 2, 1, tan);
+      if (shut) { r(7, 15, 2, 1, black); r(11, 15, 2, 1, black); } else { r(7, 14, 1, 2, '#ffffff'); r(8, 14, 1, 2, black); r(12, 14, 1, 2, '#ffffff'); r(11, 14, 1, 2, black); }
+      if (happy) r(9, 18, 2, 2, '#ff7f93');
+    } else curls([[7, 15], [11, 16]]);
+    r(3, 12, 3, 7, deep); r(14, 12, 3, 7, deep); r(4, 13, 1, 5, pale); r(15, 13, 1, 5, pale);
+    hx = 10; hy = 10;
+  }
+  if (hat) { for (let i = 0; i < 4; i++) r(hx - 1 - (i >> 1), hy - 4 + i, 2 + (i >> 1) * 2, 1, i % 2 ? '#ffd84a' : '#ee4b7a'); r(hx - 1, hy - 5, 2, 1, '#ffffff'); } else if (m.extra === 'bow') { r(hx - 3, hy - 1, 2, 3, '#ff5d8f'); r(hx + 1, hy - 1, 2, 3, '#ff5d8f'); r(hx - 1, hy, 2, 1, '#c22f63'); }
+}
+
+/** Paint the pixels, then trace an outline round the whole shape. */
+function paint(g, OUT) {
   const c = make(W, H), x = c.getContext('2d');
   const at = (i, j) => (j >= 0 && j < H && i >= 0 && i < W ? g[j][i] : null);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
@@ -175,10 +228,10 @@ function draw(m, dir, pose, hat) {
 
 /** A head-and-shoulders canvas for menus. */
 export function portrait(m, scale = 4) {
-  const src = person(m), kid = m.size === 'kid';
+  const src = person(m), from = { kid: 6, dog: 9 }[m.size] ?? 2;
   const c = make(W * scale, 18 * scale), x = c.getContext('2d');
   x.imageSmoothingEnabled = false;
-  x.drawImage(src, 0, kid ? 6 : 2, W, 18, 0, 0, W * scale, 18 * scale);
+  x.drawImage(src, 0, from, W, 18, 0, 0, W * scale, 18 * scale);
   c.className = 'pix';
   return c;
 }
@@ -196,6 +249,7 @@ const ART = {
   birthday: ['..y..y..y...', '..r..b..g...', '..w..w..w...', '.kkkkkkkkkk.', 'kppppppppppk', 'kwppwwppwwpk', 'kwwwwwwwwwwk', 'knnnnnnnnnnk', 'kppppppppppk', 'knnnnnnnnnnk', '.kkkkkkkkkk.', '............'],
   health: ['............', '..kkk..kkk..', '.krrrkkrrrk.', 'krrrrrrrrrrk', 'krrrrwwrrrrk', 'krrwwwwwwrrk', '.krwwwwwwrk.', '..krrwwrrk..', '...krwwrk...', '....krrk....', '.....kk.....', '............'],
   trip: ['............', '.kkkkkkkkkk.', 'kyyyyyyyyyyk', 'kckcckcckcck', 'kckcckcckcck', 'kyyyyyyyyyyk', 'krrrrrrrrrrk', 'kyyyyyyyyywk', 'kYkkYYYYkkYk', '.kssk..kssk.', '..kk....kk..', '............'],
+  walk: ['............', '...kk..kk...', '..knnkknnk..', '..knnkknnk..', 'kk.kk..kk.kk', 'knk..kk..knk', 'knk.knnk.knk', '.k.knnnnk.k.', '..knnnnnnk..', '..knnnnnnk..', '...kkkkkk...', '............'],
   home: ['.....kk.....', '....krrk....', '...krrrrk...', '..krrrrrrk..', '.krrrrrrrrk.', 'kkkkkkkkkkkk', '.kwwwwwwwwk.', '.kwccwnnwwk.', '.kwccwnnwwk.', '.kwwwwnnwwk.', '.kkkkkkkkkk.', '............'],
   other: ['.....kk.....', '....kyyk....', '....kyyk....', 'kkkkyyyykkkk', 'kyyyywyyyyYk', '.kyyyyyyyYk.', '..kyyyyyYk..', '..kyyyyyYk..', '.kyyyYYyyYk.', '.kyYkkkkYYk.', '..kk....kk..', '............'],
 };

@@ -1,5 +1,5 @@
 // The living village: lays out the map, moves everyone about, and draws it.
-import { person, icon, make, mix, W as PW, H as PH } from './people.js';
+import { person, icon, make, mix, headroom, W as PW, H as PH } from './people.js';
 import * as Art from './scenery.js';
 
 const CELL = 8;
@@ -127,13 +127,14 @@ export class World {
         p = { x: 0, y: 0, dir: 'down', flip: false, path: [], wait: 0, step: 0, hop: 0, seed: i * 1.7, spot: null };
         Object.assign(p, plan, { i });
         p.spot = spot;
-        this.place(p);
+        p.fresh = true;
       } else {
         Object.assign(p, plan, { i });
         if (p.spot !== spot) { p.spot = spot; p.arrived = false; p.wait = 0; p.path = []; }
       }
       return p;
     });
+    for (const p of this.people) if (p.fresh) { p.fresh = false; this.place(p); }
   }
 
   spotFor(p) {
@@ -148,7 +149,11 @@ export class World {
       case 'home': return { x: L.garden.x + (i % 2 ? 31 : -4 - i * 4), y: L.garden.y + (i % 2 ? 2 + i * 3 : -18), face: i % 2 ? 'right' : 'down', flip: true };
       case 'other': return { ...row(L.board, 12), face: 'up' };
       case 'sleep': {
-        const a = Math.PI * (1.12 - (i / Math.max(1, this.people.length || 4)) * 1.3);
+        // People in a ring round the fire; dogs take the warm spot behind it.
+        const dog = p.member.size === 'dog', kin = this.people.filter((q) => (q.member.size === 'dog') === dog);
+        const at = Math.max(0, kin.indexOf(p));
+        if (dog) return { x: L.fire.x + 1 + at * 22, y: L.fire.y - 13, face: 'right' };
+        const a = Math.PI * (1.12 - (at / Math.max(1, kin.length)) * 1.3);
         return { x: L.fire.x + Math.cos(a) * 36, y: L.fire.y + 14 + Math.sin(a) * 16, face: 'down' };
       }
       default: return null;
@@ -204,7 +209,7 @@ export class World {
       p.hop = Math.max(0, p.hop - dt);
       if (p.hop > 0) continue;
       if (p.path.length) {
-        const n = p.path[0], dx = n.x - p.x, dy = n.y - p.y, d = Math.hypot(dx, dy), v = (p.spot ? 34 : 22) * dt;
+        const n = p.path[0], dx = n.x - p.x, dy = n.y - p.y, d = Math.hypot(dx, dy), v = (p.spot && p.spot !== 'walk' ? 34 : p.member.size === 'dog' ? 30 : 22) * dt;
         p.step += dt * (p.spot ? 9 : 6.5);
         if (d <= v) { p.x = n.x; p.y = n.y; p.path.shift(); if (!p.path.length && p.goal) { this.settle(p, p.goal); p.goal = null; } } else { p.x += (dx / d) * v; p.y += (dy / d) * v; }
         if (d > 0.5) { if (Math.abs(dx) >= Math.abs(dy) * 0.9) { p.dir = 'right'; p.flip = dx < 0; } else { p.dir = dy < 0 ? 'up' : 'down'; p.flip = false; } }
@@ -219,6 +224,10 @@ export class World {
       p.wait = 3 + Math.random() * 7;
       p.arrived = false;
       if (Math.random() < 0.3) { p.dir = Math.random() < 0.6 ? 'down' : 'right'; p.flip = Math.random() < 0.5; continue; }
+      // Dogs would rather be wherever somebody else is.
+      const walkers = this.people.filter((q) => q.member.size !== 'dog' && (p.spot !== 'walk' || q.spot === 'walk'));
+      const pal = p.member.size === 'dog' && (p.spot === 'walk' || Math.random() < 0.65) && walkers[Math.floor(Math.random() * walkers.length)];
+      if (pal) { p.wait = p.spot === 'walk' ? 0.4 : 1 + Math.random() * 4; p.path = this.route(p, { x: pal.x + (Math.random() < 0.5 ? -15 : 15), y: pal.y + 2 }); continue; }
       const L = this.L, near = [L.board, L.fire, L.house, L.school, L.pitch, L.table, L.garden, L.pond][Math.floor(Math.random() * 8)];
       p.path = this.route(p, { x: near.x + (Math.random() - 0.5) * 80, y: near.y + 12 + Math.random() * 20 }).slice(0, 40);
     }
@@ -332,6 +341,11 @@ export class World {
   drawPerson(p) {
     const { ctx: x, t } = this, m = p.member, px = Math.round(p.x), py = Math.round(p.y);
     if (p.spot === 'sleep' && p.arrived && !p.path.length && p.hop <= 0) {
+      if (m.size === 'dog') {
+        this.shadow(px, py, 8);
+        x.drawImage(person(m, 'right', 'sleep', p.hat), px - PW / 2, py - PH + (Math.sin(t * 1.5 + p.seed) > 0 ? 0 : 1));
+        return;
+      }
       const img = person(m, 'down', 'blink'), top = m.size === 'kid' ? 8 : 4, len = m.size === 'kid' ? 12 : 16;
       const r = (i, j, w, h, c) => { x.fillStyle = c; x.fillRect(px + i, py + j, w, h); };
       r(-9, -26, 18, 11, '#3a2233'); r(-8, -25, 16, 9, '#fff8e7');
@@ -347,7 +361,7 @@ export class World {
     else if (Math.sin(t * 1.1 + p.seed * 3) > 0.985) pose = 'blink';
     const playing = p.spot === 'sport' && p.arrived && !walking && p.hop <= 0;
     if (playing) pose = Math.sin(t * 5 + p.seed) > 0.5 ? 'walk1' : 'stand';
-    const img = person(m, p.hop > 0 ? 'down' : p.dir, pose, p.hat), rows = p.wade ? PH - 10 : PH;
+    const img = person(m, p.hop > 0 ? 'down' : p.dir, pose, p.hat), rows = p.wade ? PH - (m.size === 'dog' ? 6 : 10) : PH;
     const y = py - rows - Math.round(lift) + 1;
     if (!p.wade) this.shadow(px, py, 6);
     x.save();
@@ -366,7 +380,7 @@ export class World {
 
   bubble(p, cx) {
     const { ctx: x, t } = this, px = Math.round(cx);
-    const top = Math.round(p.y) - (p.member.size === 'kid' ? 27 : 31) - (p.wade ? -10 : 0) - (p.hat ? 5 : 0);
+    const top = Math.round(p.y) - (31 - headroom(p.member)) - (p.wade ? -10 : 0) - (p.hat ? 5 : 0);
     if (p.spot === 'sleep' && p.arrived) {
       for (let i = 0; i < 2; i++) {
         const a = (t * 0.45 + i * 0.5 + p.seed) % 1, zx = px + 7 + Math.round(a * 7), zy = Math.round(p.y - 26 - a * 14);

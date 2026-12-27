@@ -1,7 +1,7 @@
 // Calendar panels and forms.
 import * as D from './dates.js';
 import { KINDS, HAIR, EXTRAS, guessKind } from './model.js';
-import { portrait, person, iconImg, make, mix, rgb, W, H } from './people.js';
+import { portrait, person, DOG, iconImg, make, mix, rgb, W, H } from './people.js';
 import { store, send, newId } from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -31,11 +31,12 @@ export function speech(m) {
   const t = today(), { now, next, allDay, today: all } = D.nowAndNext(store.state.events, m.id, t, D.localTime(clock()));
   const bits = [];
   const bday = allDay.find((o) => o.ev.kind === 'birthday');
+  if (m.size === 'dog') bits.push('Woof!');
   if (bday) bits.push(`It's ${bday.ev.title} today!`);
   else if (allDay.length) bits.push(`Today: ${allDay.map((o) => o.ev.title).join(' and ')}.`);
   if (now) bits.push(`Right now: ${now.ev.title}${now.ev.end && now.last ? ' until ' + D.nice(now.ev.end) : ''}.`);
   if (next) bits.push(`${now ? 'Then' : next.date === t ? 'Next up:' : all.length ? "That's today done. Next up:" : 'Nothing on today. Next up:'} ${at(next, t)}.`);
-  else if (!now && !allDay.length) bits.push('Nothing in my diary for two weeks!');
+  else if (!now && !allDay.length) bits.push(m.size === 'dog' ? 'No plans. Walk?' : 'Nothing in my diary for two weeks!');
   return bits.join(' ');
 }
 export function shortLine(m) {
@@ -268,7 +269,9 @@ const SKIN = ['#fbdcc0', '#f2c29b', '#e0a878', '#c68642', '#a0643c', '#7a4a2e', 
 const HAIRC = ['#2b2030', '#4a2f28', '#7a4526', '#a8652e', '#c0502a', '#e0a040', '#f0d488', '#b9b6c6', '#f4f0ee', '#d95fae', '#4a8fd6'];
 const SHIRT = ['#e5484d', '#e8792e', '#e0b020', '#58b04a', '#2f9c8c', '#3f7fd6', '#5b5bd6', '#8f4fc4', '#d95fae', '#8a5a35', '#4a4a5a', '#e8e4dc'];
 const LEGS = ['#4a4a6a', '#2f4f7f', '#6b4a35', '#3f6b4a', '#8a3a48', '#c9b48a'];
-const NAMES = { none: 'None', short: 'Short', long: 'Long', bun: 'Bun', ponytail: 'Ponytail', curly: 'Curly', spiky: 'Spiky', glasses: 'Glasses', beard: 'Beard', cap: 'Cap', bow: 'Bow', grownup: 'Grown-up', kid: 'Kid' };
+const NAMES = { none: 'None', short: 'Short', long: 'Long', bun: 'Bun', ponytail: 'Ponytail', curly: 'Curly', spiky: 'Spiky', glasses: 'Glasses', beard: 'Beard', cap: 'Cap', bow: 'Bow', grownup: 'Grown-up', kid: 'Kid', dog: 'Dog' };
+const COAT = ['#3b3436', '#5c4038', '#8a5a35', '#c0803f', '#e3b778', '#8f8a94', '#f0e6d6'];
+const MARKS = ['#d8a273', '#f3e3cc', '#a0643c', '#ffffff', '#8f8a94', '#3b3436'];
 
 export function personForm(m) {
   const any = (a) => a[Math.floor(Math.random() * a.length)];
@@ -285,9 +288,25 @@ export function personForm(m) {
     pickers.push(k);
     return k;
   };
-  const opts = el('div.opts', {}, field('Name', name), group('Size', pick('size', ['grownup', 'kid'])), group('Hair', pick('hair', HAIR)), group('Hair colour', pick('hairColor', HAIRC, true)),
-    group('Skin', pick('skin', SKIN, true)), group('Top (also their calendar colour)', pick('shirt', SHIRT, true)), group('Trousers', pick('trousers', LEGS, true)), group('Extra', pick('extra', EXTRAS)));
-  const shuffle = el('button.btn', { type: 'button', onclick: () => { Object.assign(p, { hair: any(HAIR), extra: any(EXTRAS), hairColor: any(HAIRC), shirt: any(SHIRT), trousers: any(LEGS) }); pickers.forEach((k) => k.paint()); show(); } }, 'Shuffle');
+  const kinds = picker(['grownup', 'kid', 'dog'].map((v) => ({ value: v, label: NAMES[v] })), (v) => p.size === v, (v) => {
+    const was = p.size;
+    p.size = v;
+    // Coats and hair come in different colours, so start afresh when swapping.
+    if (v === 'dog' && was !== 'dog') Object.assign(p, DOG);
+    if (v !== 'dog' && was === 'dog') Object.assign(p, { hair: 'short', extra: 'none', skin: SKIN[1], hairColor: HAIRC[2], shirt: SHIRT[5], trousers: LEGS[0] });
+    swap();
+    show();
+  });
+  const looks = el('div.opts');
+  const swap = () => {
+    pickers.length = 0;
+    looks.replaceChildren(...(p.size === 'dog' ? [group('Coat', pick('hairColor', COAT, true)), group('Muzzle and legs', pick('skin', MARKS, true)), group('Harness (also their calendar colour)', pick('shirt', ['#d98f9a', ...SHIRT], true)), group('Extra', pick('extra', ['none', 'bow']))] : humanLooks()));
+  };
+  const humanLooks = () => [group('Hair', pick('hair', HAIR)), group('Hair colour', pick('hairColor', HAIRC, true)),
+    group('Skin', pick('skin', SKIN, true)), group('Top (also their calendar colour)', pick('shirt', SHIRT, true)), group('Trousers', pick('trousers', LEGS, true)), group('Extra', pick('extra', EXTRAS))];
+  const opts = el('div.opts', {}, field('Name', name), group('Who is it?', kinds), looks);
+  swap();
+  const shuffle = el('button.btn', { type: 'button', onclick: () => { Object.assign(p, p.size === 'dog' ? { hairColor: any(COAT), skin: any(MARKS), shirt: any(SHIRT), extra: any(['none', 'bow']) } : { hair: any(HAIR), extra: any(EXTRAS), hairColor: any(HAIRC), shirt: any(SHIRT), trousers: any(LEGS) }); pickers.forEach((k) => k.paint()); show(); } }, 'Shuffle');
   show();
   const timer = setInterval(() => { if (!stage.isConnected) return clearInterval(timer); n++; show(); }, 380);
   showForm('person', m ? `Change ${m.name}` : 'New character', el('div.maker', {}, el('div.stage', {}, stage, shuffle), opts), {
