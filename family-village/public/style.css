@@ -30,6 +30,7 @@ button { cursor: pointer; -webkit-user-select: none; user-select: none; }
 
 #hud { position: fixed; inset: 16px 16px auto 16px; display: flex; gap: 20px; align-items: flex-start; pointer-events: none; }
 #hud > * { pointer-events: auto; }
+#try { font-size: 16px; color: #ffe9a0; text-decoration: underline; text-underline-offset: 3px; }
 #clock { padding: 8px 16px 10px; display: grid; max-width: 290px; }
 #time { font-size: 58px; line-height: 1; font-weight: 600; }
 #date { font-size: 23px; font-weight: 600; }

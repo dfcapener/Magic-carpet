@@ -8,7 +8,7 @@ import { el, openPanel, closePanel, refresh, eventForm, personForm, setClock, sh
 
 const $ = (id) => document.getElementById(id);
 const at = new Date(new URLSearchParams(location.search).get('at') || NaN);
-const shift = Number.isNaN(+at) ? 0 : at - Date.now();
+let shift = Number.isNaN(+at) ? 0 : at - Date.now();
 const clock = () => new Date(Date.now() + shift);
 setClock(clock);
 
@@ -108,6 +108,26 @@ function frame(ms) {
   world.update(dt);
   world.draw();
   placeTags();
+}
+
+// The preview opens in daylight, and tapping its clock steps through the day.
+if (store.demo) {
+  const TIMES = [['daytime', '11:00'], ['evening', '17:45'], ['night', '23:00'], ['the real time', null]];
+  const hint = el('span', { id: 'try' }), box = $('clock');
+  let k = 0;
+  const show = () => {
+    const [h, m] = (TIMES[k][1] || '').split(':'), d = new Date();
+    shift = TIMES[k][1] ? d.setHours(h, m, 0, 0) - Date.now() : 0;
+    const next = `Tap for ${TIMES[(k + 1) % TIMES.length][0]}`;
+    hint.textContent = next; box.setAttribute('aria-label', next); minute = '';
+  };
+  const step = () => { k = (k + 1) % TIMES.length; show(); };
+  box.append(hint); box.setAttribute('role', 'button'); box.tabIndex = 0;
+  box.style.cssText = 'pointer-events:auto;cursor:pointer';
+  box.onclick = step;
+  box.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); step(); } };
+  if (Number.isNaN(+at)) show(); else hint.textContent = 'Tap to change the time';
+  if (!Number.isNaN(+at)) k = TIMES.length - 1;
 }
 
 $('open-family').onclick = () => openPanel(null, innerWidth < 760 ? 'day' : 'week');
